@@ -1,0 +1,191 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="theme-color" content="#05060f" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <title>NEON HARBOR · 霓虹港</title>
+  <link rel="manifest" href="./manifest.json" />
+  <link rel="icon" href="./icon.svg" type="image/svg+xml" />
+  <link rel="stylesheet" href="./style.css" />
+</head>
+<body>
+  <div id="app">
+    <canvas id="game"></canvas>
+    <div id="hurt-vignette"></div>
+
+    <div id="hud">
+      <div id="hud-tl">
+        <div id="money">$500</div>
+        <div id="stars"></div>
+        <div id="vitals">
+          <div class="bar-row"><span class="bar-ico hp">♥</span><div class="track"><div id="health-fill"></div></div><span id="health-num">100</span></div>
+          <div class="bar-row"><span class="bar-ico ar">◆</span><div class="track armor"><div id="armor-fill"></div></div><span id="armor-num">0</span></div>
+        </div>
+      </div>
+
+      <div id="hud-tr">
+        <canvas id="minimap" width="220" height="220"></canvas>
+        <div id="minimap-info"><span id="area">霓虹广场</span><span id="clock">22:00</span></div>
+        <div id="fps"></div>
+      </div>
+
+      <div id="mission-box">
+        <div id="mission-title"></div>
+        <div id="mission-obj"></div>
+        <div id="mission-prog"></div>
+        <div id="mission-reward"></div>
+      </div>
+
+      <div id="weapon-box">
+        <span id="weapon-icon">🔫</span>
+        <span id="weapon-name">手枪</span>
+        <span id="ammo-wrap"><span id="ammo">12</span><span id="ammo-reserve">/ ∞</span></span>
+      </div>
+
+      <div id="speedo">
+        <div><span id="speed-num">0</span><span id="speed-unit">KM/H</span></div>
+        <div id="car-name"></div>
+        <div class="track car"><div id="car-health-fill"></div></div>
+      </div>
+
+      <div id="crosshair"><i class="ch t"></i><i class="ch b"></i><i class="ch l"></i><i class="ch r"></i><i class="ch dot"></i></div>
+      <div id="hitmarker"></div>
+      <div id="prompt"></div>
+      <div id="toast"></div>
+      <div id="hints">
+        <span class="hint-kb">WASD 移动 · Shift 奔跑 · 空格 跳跃/手刹 · 左键 射击 · 右键 瞄准 · 1-6/滚轮 切枪 · R 换弹 · F/E 上下车 · M 静音 · B 电台 · Esc 暂停</span>
+        <span class="hint-touch">左摇杆移动/驾驶 · 右侧滑动转视角 · 右下按键：开火/瞄准/跳/换弹/上下车/切枪</span>
+      </div>
+    </div>
+
+    <div id="top-actions">
+      <button id="btn-mute" title="静音 / 取消静音">🔊</button>
+      <button id="btn-radio" title="电台音乐">📻</button>
+      <button id="btn-pause" title="暂停">⏸</button>
+    </div>
+
+    <div id="weapon-bar"></div>
+
+    <div id="touch-ui">
+      <div id="joystick">
+        <div id="joystick-ring"></div>
+        <div id="joystick-knob"></div>
+        <span>移动 / 驾驶</span>
+      </div>
+      <div id="touch-buttons">
+        <button class="tbtn" id="btn-switch">换枪</button>
+        <button class="tbtn" id="btn-sprint">冲刺</button>
+        <button class="tbtn" id="btn-enter">上车</button>
+        <button class="tbtn" id="btn-reload">换弹</button>
+        <button class="tbtn" id="btn-aim">瞄准</button>
+        <button class="tbtn" id="btn-jump">跳跃</button>
+        <button class="tbtn fire" id="btn-fire">开火</button>
+      </div>
+    </div>
+
+    <div id="menu" class="overlay show">
+      <div class="menu-inner">
+        <div class="logo-sub">OPEN WORLD · ACTION · 2049</div>
+        <h1 class="logo">NEON<span>HARBOR</span></h1>
+        <div class="logo-cn">霓 虹 港</div>
+        <p class="tagline">一座下着雨的赛博都市，一场从霓虹广场开始的亡命之旅。</p>
+        <div class="feature-row">
+          <span>🌃 7×7 开放街区</span><span>🚗 可驾驶跑车</span><span>🔫 六种武器</span><span>⭐ 通缉系统</span><span>🎯 5 个任务</span><span>🌊 动态霓虹水面</span><span>📱 手机触控</span><span>📟 平板横屏</span>
+        </div>
+        <button id="start-btn" class="btn primary">开始游戏</button>
+        <div class="quality-label">画质预设（手机默认「中」，电脑默认「极致」）</div>
+        <div class="quality-row" id="quality-menu">
+          <button class="qbtn" data-q="ultra">极致</button>
+          <button class="qbtn" data-q="high">高</button>
+          <button class="qbtn" data-q="medium">中</button>
+          <button class="qbtn" data-q="low">流畅</button>
+        </div>
+        <div class="controls-grid">
+          <div class="kb"><b>W A S D / 鼠标</b> 移动 / 视角</div>
+          <div class="kb"><b>Shift / 空格</b> 奔跑 / 跳跃或手刹</div>
+          <div class="kb"><b>左键 / 右键</b> 射击 / 瞄准</div>
+          <div class="kb"><b>F / E</b> 上车 / 下车 / 抢车</div>
+          <div class="kb"><b>1-6 / 滚轮</b> 切换六种武器</div>
+          <div class="kb"><b>R / M / B / Esc</b> 换弹 / 静音 / 电台 / 暂停</div>
+          <div class="tc"><b>左摇杆</b> 移动 / 驾驶</div>
+          <div class="tc"><b>右侧滑屏</b> 转动视角 / 瞄准</div>
+          <div class="tc"><b>右下按键</b> 开火、瞄准、跳跃/手刹</div>
+          <div class="tc"><b>换弹 / 上下车 / 换枪 / 冲刺</b> 一键触控</div>
+          <div class="tc"><b>顶部切枪栏</b> 点选 6 种武器</div>
+          <div class="tc"><b>顶部按钮</b> 静音、电台、暂停</div>
+        </div>
+        <div class="footnote">手机与平板横屏游玩，支持全屏与离线。电脑端点击画面后锁定鼠标视角。</div>
+      </div>
+    </div>
+
+    <div id="pause" class="overlay">
+      <div class="menu-inner small">
+        <div class="logo-sub">PAUSED</div>
+        <h2 class="pause-title">已暂停</h2>
+        <button id="resume-btn" class="btn primary">继续游戏</button>
+        <div class="quality-label">画质预设（即时生效）</div>
+        <div class="quality-row" id="quality-pause">
+          <button class="qbtn" data-q="ultra">极致</button>
+          <button class="qbtn" data-q="high">高</button>
+          <button class="qbtn" data-q="medium">中</button>
+          <button class="qbtn" data-q="low">流畅</button>
+        </div>
+        <div class="pause-row">
+          <button id="skip-btn" class="btn ghost">跳过当前任务</button>
+          <button id="restart-btn" class="btn ghost">重新开始</button>
+        </div>
+        <div class="controls-grid">
+          <div class="kb"><b>W A S D</b> 移动 / 驾驶</div>
+          <div class="kb"><b>Shift / 空格</b> 奔跑 / 跳跃（手刹）</div>
+          <div class="kb"><b>左键 / 右键</b> 射击 / 瞄准</div>
+          <div class="kb"><b>F / E</b> 上下车</div>
+          <div class="kb"><b>1-5 / 滚轮</b> 切换武器</div>
+          <div class="kb"><b>R / M / B</b> 换弹 / 静音 / 电台</div>
+          <div class="tc"><b>左摇杆</b> 移动 / 驾驶</div>
+          <div class="tc"><b>右侧滑屏</b> 转动视角</div>
+          <div class="tc"><b>开火 / 瞄准 / 跳跃</b> 右下按键</div>
+          <div class="tc"><b>换弹 / 上下车 / 换枪</b> 右下按键</div>
+          <div class="tc"><b>顶部切枪栏</b> 五种武器点选</div>
+          <div class="tc"><b>顶部按钮</b> 静音 / 电台 / 暂停</div>
+        </div>
+      </div>
+    </div>
+
+    <div id="death" class="overlay">
+      <div class="menu-inner small">
+        <div class="logo-sub" style="color:#ff5a6a">WASTED</div>
+        <h2 class="pause-title" style="color:#ff6a7a">你倒下了</h2>
+        <p class="tagline">霓虹港不会记得任何人。在霓虹广场重生（医疗费 $200）。</p>
+        <button id="respawn-btn" class="btn primary">重生（R）</button>
+      </div>
+    </div>
+
+    <div id="rotate-tip">
+      <div class="rotate-box">
+        <div class="rotate-ico">📱↻</div>
+        <h2>请横屏游玩</h2>
+        <p>霓虹港已为手机与平板横屏做了完整适配，请把设备转成横屏继续。</p>
+        <button id="rotate-close" class="btn ghost">仍然竖屏游玩</button>
+      </div>
+    </div>
+
+    <div id="loading">
+      <div class="loading-box">
+        <div class="spinner"></div>
+        <div id="loading-text">正在构建霓虹港…</div>
+      </div>
+    </div>
+  </div>
+  <script src="./dist/three.min.js"></script>
+  <script src="./dist/game.js"></script>
+  <script>
+    if ('serviceWorker' in navigator && /^https?:/.test(location.protocol)) {
+      window.addEventListener('load', function () { navigator.serviceWorker.register('./sw.js').catch(function () {}); });
+    }
+  </script>
+</body>
+</html>
