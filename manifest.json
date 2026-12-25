@@ -1,0 +1,15 @@
+{
+  "name": "NEON HARBOR · 霓虹港",
+  "short_name": "霓虹港",
+  "description": "赛博开放世界动作游戏：驾驶、枪战、通缉与任务，手机/平板/电脑全适配。",
+  "start_url": "./index.html",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "landscape",
+  "background_color": "#04050c",
+  "theme_color": "#05060f",
+  "icons": [
+    { "src": "./icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" },
+    { "src": "./icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "maskable" }
+  ]
+}
