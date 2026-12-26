@@ -726,6 +726,7 @@ function spawnSparks(x, y, z, n) {
 
 /* ---------------- 车辆 ---------------- */
 var cars = [];
+var carTargetCar = null, carTargetT = 0;
 var carNames = ['霓虹 GT', '夜行者', '港口出租', '电光轿跑', '午夜魅影', '蓝焰 RS'];
 var carColors = [0x00e5ff, 0xff2d95, 0xffd23f, 0x8b5cff, 0xff7a2f, 0xe8eef8, 0x2c3348, 0x36e08a];
 var glassMat = new T.MeshStandardMaterial({ color: 0x0a1526, roughness: 0.06, metalness: 0.45, transparent: true, opacity: 0.84, envMapIntensity: 1.9 });
@@ -910,7 +911,7 @@ function buildCarMesh(colorHex, styleName) {
   }
 
   var glow = new T.Mesh(new T.PlaneGeometry(spec.frontZ - spec.rearZ + 0.7, spec.width + 0.55), new T.MeshBasicMaterial({ color: colorHex, transparent: true, opacity: 0.2, blending: T.AdditiveBlending, depthWrite: false }));
-  glow.rotation.x = -Math.PI / 2; glow.position.y = 0.045; g.add(glow);
+  glow.rotation.x = -Math.PI / 2; glow.position.y = 0.045; // 车底光圈不再显示（此前像一圈碰撞盒）
 
   chassis.traverse(function (o) { if (o.isMesh) o.castShadow = true; });
   return { group: g, chassis: chassis, body: body, cabin: gh, bodyMat: paint, glow: glow, wheels: wheels, headMat: headMat, tailMat: tailMat, headGlows: headGlows, tailGlows: tailGlows, spec: spec };
@@ -925,10 +926,10 @@ function createCar(x, z, yaw, colorHex, name, mode, style) {
     wheels: m.wheels, headMat: m.headMat, tailMat: m.tailMat, headGlows: m.headGlows, tailGlows: m.tailGlows, spec: m.spec,
     name: name, color: colorHex, styleName: styleName, x: x, z: z, yaw: yaw, speed: 0, vx: 0, vz: 0,
     steer: 0, wheelRot: 0, roll: 0, pitch: 0, slip: 0, braking: false,
-    health: 100, mode: mode || 'parked', ai: null, hitCd: 0
+    health: 100, mode: mode || 'parked', ai: null, hitCd: 0, flashT: 0, smokeT: 0
   };
   var ent = { kind: 'car', ref: c };
-  m.body.userData.entity = ent; m.cabin.userData.entity = ent;
+  m.body.userData.entity = ent; m.cabin.userData.entity = ent; m.chassis.userData.entity = ent; m.group.userData.entity = ent;
   m.group.position.set(x, 0, z);
   m.group.rotation.y = yaw;
   scene.add(m.group);
@@ -939,7 +940,6 @@ function createCar(x, z, yaw, colorHex, name, mode, style) {
 
 /* 初始车辆：任务车 + 停放车 + 车流 */
 var missionCar = createCar(22, 9, 0, 0xffe14a, '霓虹 GT', 'parked', 'coupe');
-missionCar.health = 9999;
 for (var pc = 0; pc < 14; pc++) {
   var prx, prz, pyaw;
   if (pc % 2 === 0) {
@@ -1158,8 +1158,7 @@ function updatePeds(dt, playing) {
     animHuman(p.human, moving, dt, 7);
     // 被车撞
     if (playing && player.inCar && Math.hypot(player.inCar.vx || 0, player.inCar.vz || 0) > 4.5) {
-      var dx = p.pos.x - player.inCar.x, dz = p.pos.z - player.inCar.z;
-      if (dx * dx + dz * dz < 3.2) killPed(p, true, (player.inCar.vx || 0) * 0.8, (player.inCar.vz || 0) * 0.8);
+      if (carCoversPoint(player.inCar, p.pos.x, p.pos.z, 0.3)) killPed(p, true, (player.inCar.vx || 0) * 0.8, (player.inCar.vz || 0) * 0.8);
     }
   }
   if (playing && peds.length < 15) {
@@ -1429,7 +1428,7 @@ var quality = 'high', autoQuality = true, lowFpsCount = 0, qualityApplied = fals
 var ui = {};
 ['money', 'stars', 'health-fill', 'health-num', 'armor-fill', 'armor-num', 'minimap', 'area', 'clock', 'fps',
  'mission-title', 'mission-obj', 'mission-prog', 'mission-reward', 'weapon-icon', 'weapon-name', 'ammo',
- 'ammo-reserve', 'speed-num', 'car-name', 'car-health-fill', 'crosshair', 'hitmarker', 'prompt', 'toast',
+ 'ammo-reserve', 'speed-num', 'car-name', 'car-health-fill', 'car-target', 'car-target-name', 'car-target-num', 'car-target-fill', 'crosshair', 'hitmarker', 'prompt', 'toast',
  'weapon-bar', 'btn-mute', 'btn-radio', 'btn-pause', 'btn-fullscreen', 'btn-enter', 'btn-jump', 'btn-view', 'btn-fire', 'btn-aim', 'btn-sprint',
  'btn-reload', 'btn-switch', 'joystick', 'joystick-knob', 'menu', 'pause', 'death', 'rotate-tip', 'loading',
  'loading-text', 'hurt-vignette', 'quality-menu', 'quality-pause'].forEach(function (id) { ui[id] = $(id); });
@@ -1442,9 +1441,12 @@ function toast(msg, ms) {
   clearTimeout(toast._t);
   toast._t = setTimeout(function () { ui.toast.classList.remove('show'); }, ms || 2200);
 }
+var hitmarkerTimer = 0;
 function showHitmarker() {
   hitmarkerT = 0.14;
   ui.hitmarker.classList.add('show');
+  clearTimeout(hitmarkerTimer);
+  hitmarkerTimer = setTimeout(function () { ui.hitmarker.classList.remove('show'); }, 150);
 }
 function fmtTime(min) {
   var m = ((min % 1440) + 1440) % 1440;
@@ -1763,6 +1765,7 @@ function die() {
   state = 'dead';
   if (player.inCar) exitCar();
   input.firing = false; input.aimTouch = false; input.aimMouse = false; input.moveX = input.moveY = 0;
+  syncToggleBtns();
   document.body.classList.add('dead');
   $('death').classList.add('show');
   try { document.exitPointerLock && document.exitPointerLock(); } catch (e) {}
@@ -1906,7 +1909,8 @@ function resolveBulletHit(hit, dmg) {
   } else if (ent.kind === 'ped') {
     killPed(ent.ref, false);
   } else if (ent.kind === 'car') {
-    damageCar(ent.ref, dmg * 0.55);
+    if (hit.point) spawnSparks(hit.point.x, hit.point.y, hit.point.z, 4);
+    damageCar(ent.ref, dmg * 0.6);
   }
 }
 function updateWeaponTimers(dt) {
@@ -1989,7 +1993,7 @@ function updateRockets(dt) {
       for (var c = 0; c < cars.length; c++) {
         var car = cars[c];
         if (car.mode === 'wreck' || car === player.inCar) continue;
-        if ((car.x - r.pos.x) * (car.x - r.pos.x) + (car.z - r.pos.z) * (car.z - r.pos.z) < 6.5 && r.pos.y < 2.4) { hit = true; break; }
+        if (r.pos.y < 2.4 && carCoversPoint(car, r.pos.x, r.pos.z, 0.55)) { hit = true; break; }
       }
     }
     if (hit) {
@@ -2006,6 +2010,12 @@ function explode(pos) {
   explosions.push({ mesh: mesh, t: 0, dur: 0.38 });
   sfxExplosion();
   shakeT = Math.max(shakeT, 0.45);
+  for (var fi = 0; fi < 22; fi++) {
+    FX.emit(pos.x, pos.y + 0.2, pos.z, rand(-11, 11), rand(2, 11), rand(-11, 11), rand(0.25, 0.65), rand(0.35, 0.7), 0.05, 1, fi % 3 ? 0xffb060 : 0xffe08a, true, 14, 0.5);
+  }
+  for (var si = 0; si < 8; si++) {
+    FX.emit(pos.x + rand(-1, 1), pos.y + rand(0.2, 1), pos.z + rand(-1, 1), rand(-2, 2), rand(1, 3.5), rand(-2, 2), rand(0.9, 1.6), 0.9, 3.6, 0.5, 0x25262e, false, -0.5, 1.2);
+  }
   // 敌人伤害
   for (var i = enemies.length - 1; i >= 0; i--) {
     var e = enemies[i];
@@ -2068,6 +2078,7 @@ function enterCar(c) {
   playerObj.group.visible = false;
   player.vx = player.vz = 0;
   input.joy.x = 0; input.joy.y = 0; input.firing = false;
+  input.aimTouch = false; input.sprintTouch = false; syncToggleBtns();
   sfxEnter();
   toast('已上车 · ' + c.name, 1200);
   syncBody();
@@ -2111,8 +2122,10 @@ function toggleEnterCar() {
   if (c) enterCar(c);
 }
 function damageCar(c, dmg) {
-  if (c.mode === 'wreck') return;
+  if (c.mode === 'wreck' || dmg <= 0) return;
   c.health -= dmg;
+  c.flashT = 0.16;
+  if (c.health > 0 && c !== player.inCar) { carTargetCar = c; carTargetT = 4.0; }
   if (c.health <= 0) {
     c.health = 0;
     wreckCar(c);
@@ -2137,6 +2150,18 @@ function wreckCar(c) {
   c.vx = 0; c.vz = 0; c.speed = 0; c.steer = 0; c.slip = 0;
   explode(new T.Vector3(c.x, 1.2, c.z));
   var idx = shootables.indexOf(c.group); if (idx >= 0) shootables.splice(idx, 1);
+  if (c === missionCar) {
+    // 任务车被打爆：3 秒后原地重生一辆，保证序章任务能继续
+    setTimeout(function () {
+      if (missionCar !== c) return;
+      var nm = createCar(22, 9, 0, 0xffe14a, '霓虹 GT', 'parked', 'coupe');
+      missionCar = nm;
+      if (curMission && curMission.def.id === 1 && curMission.step < 2) {
+        curMission.car = nm;
+        if (curMission.step === 1) setMarker(nm.x, nm.z, 0xffe14a);
+      }
+    }, 3200);
+  }
   setTimeout(function () {
     if (c.mode === 'wreck') {
       // 变成普通残骸后，补一辆车流
@@ -2187,7 +2212,10 @@ function updateCars(dt, playing) {
       var tgt = spd;
       if (ahead > 0 && ahead < 11 && side < 2.2) {
         tgt = Math.min(tgt, Math.max(0, (ahead - 5) * 1.6));
-        if (ahead < 6.2 && side < 1.8 && playing && !player.inCar) damagePlayer(12 * dt);
+      }
+      if (playing && !player.inCar && c.speed > 1.2 && c.hitCd <= 0 && carCoversPoint(c, player.pos.x, player.pos.z, 0.3)) {
+        damagePlayer(clamp(c.speed * 2.2, 6, 26), { x: c.x, z: c.z });
+        c.hitCd = 0.8; c.speed *= 0.4;
       }
       if (playing) {
         for (var j = 0; j < cars.length; j++) {
@@ -2247,15 +2275,36 @@ function updateCarVisual(c, dt, nowS) {
       if (w.front) w.pivot.rotation.y = (c.steer || 0) * 0.55;
     }
   }
+  var wrecked = c.mode === 'wreck';
   if (c.tailMat) c.tailMat.emissiveIntensity = c.braking ? 3.4 + Math.sin(nowS * 20) * 0.5 : (c.mode === 'player' ? 1.8 : 1.45);
-  if (c.headMat) c.headMat.emissiveIntensity = c.mode === 'wreck' ? 0 : 2.6;
+  if (c.headMat) c.headMat.emissiveIntensity = wrecked ? 0 : 2.6;
+  // 受击闪白
+  c.flashT = (c.flashT || 0) - dt;
+  if (c.bodyMat && c.bodyMat.emissive) {
+    if (c.flashT > 0 && !wrecked) { c.bodyMat.emissive.setHex(0xffd27a); c.bodyMat.emissiveIntensity = 1.2 + c.flashT * 9; }
+    else if (c.bodyMat.emissiveIntensity) { c.bodyMat.emissive.setHex(0x000000); c.bodyMat.emissiveIntensity = 0; }
+  }
   if (c.mode === 'player') {
     spawnCarSmoke(c, nowS, dt);
-  } else if (c.mode === 'wreck') {
+  }
+  if (wrecked) {
     c.smokeT = (c.smokeT || 0) - dt;
     if (c.smokeT <= 0) {
       c.smokeT = 0.14;
       spawnSmoke(c.x + rand(-0.5, 0.5), 1.0, c.z + rand(-0.5, 0.5), 2.2);
+    }
+  } else if (c.health < 60) {
+    // 受损冒烟：血越少烟越浓，低于 30% 带火星
+    c.smokeT = (c.smokeT || 0) - dt;
+    if (c.smokeT <= 0) {
+      var heavy = c.health < 30;
+      c.smokeT = heavy ? 0.07 : 0.16;
+      var hx = c.x + Math.sin(c.yaw) * 1.55, hz = c.z + Math.cos(c.yaw) * 1.55;
+      spawnSmoke(hx, 1.15, hz, heavy ? 2.4 : 1.4);
+      if (heavy) {
+        FX.emit(hx + rand(-0.2, 0.2), 1.05, hz + rand(-0.2, 0.2), rand(-0.5, 0.5), rand(0.8, 1.8), rand(-0.5, 0.5), rand(0.2, 0.4), 0.3, 0.05, 0.9, 0xff8a2a, true, -2, 1);
+        if (Math.random() < 0.35) spawnSparks(hx, 1.0, hz, 2);
+      }
     }
   }
   if (c.glow && c.glow.material && c.mode === 'player') {
@@ -2286,6 +2335,18 @@ function carHitTest(c, x, z) {
   var halfW = ((c.spec && c.spec.width) || 1.86) / 2 + 0.22;
   var front = ((c.spec && c.spec.frontZ) || 2.3) + 0.1;
   var rear = ((c.spec && c.spec.rearZ) || -2.3) - 0.1;
+  return Math.abs(lx) < halfW && lz < front && lz > rear;
+}
+function carCoversPoint(c, x, z, pad) {
+  // 按真实车壳（带朝向的矩形）+ 目标自身半径判定，pad 为目标的半宽
+  var dx = x - c.x, dz = z - c.z;
+  var cs = Math.cos(c.yaw), sn = Math.sin(c.yaw);
+  var lx = cs * dx - sn * dz;
+  var lz = sn * dx + cs * dz;
+  var spec = c.spec || {};
+  var halfW = (spec.width || 1.86) / 2 + (pad || 0);
+  var front = (spec.frontZ || 2.3) + (pad || 0);
+  var rear = (spec.rearZ || -2.3) - (pad || 0);
   return Math.abs(lx) < halfW && lz < front && lz > rear;
 }
 function updateDriving(dt) {
@@ -2392,8 +2453,7 @@ function updateDriving(dt) {
   var curSpeed = Math.hypot(c.vx, c.vz);
   for (var i = 0; i < peds.length; i++) {
     var pd = peds[i]; if (pd.dead) continue;
-    var pdx = pd.pos.x - c.x, pdz = pd.pos.z - c.z;
-    if (pdx * pdx + pdz * pdz < 4.4 && curSpeed > 5) {
+    if (curSpeed > 5 && carCoversPoint(c, pd.pos.x, pd.pos.z, 0.3)) {
       killPed(pd, true, c.vx * 0.9, c.vz * 0.9);
       c.vx *= 0.94; c.vz *= 0.94;
       spawnSparks(pd.pos.x, 1.0, pd.pos.z, 4);
@@ -2402,8 +2462,7 @@ function updateDriving(dt) {
   // 敌人
   for (var e2 = 0; e2 < enemies.length; e2++) {
     var en = enemies[e2]; if (en.dead) continue;
-    var edx = en.pos.x - c.x, edz = en.pos.z - c.z;
-    if (edx * edx + edz * edz < 4.6 && curSpeed > 5) {
+    if (curSpeed > 5 && carCoversPoint(c, en.pos.x, en.pos.z, 0.3)) {
       damageEnemy(en, curSpeed * 3.0);
       c.vx *= 0.9; c.vz *= 0.9;
     }
@@ -2567,6 +2626,19 @@ function updateHud() {
     ui['car-name'].textContent = c.name;
     ui['car-health-fill'].style.width = clamp(c.health, 0, 100) + '%';
   }
+  // 被攻击车辆的血条
+  var tc = carTargetCar;
+  if (tc && carTargetT > 0 && state === 'playing' && tc.mode !== 'wreck' && tc.health > 0) {
+    var cr = clamp(tc.health / 100, 0, 1);
+    ui['car-target'].classList.add('show');
+    ui['car-target'].classList.toggle('crit', cr <= 0.3);
+    ui['car-target'].classList.toggle('warn', cr > 0.3 && cr <= 0.6);
+    ui['car-target-name'].textContent = tc.name || '车辆';
+    ui['car-target-num'].textContent = Math.ceil(cr * 100) + '%';
+    ui['car-target-fill'].style.width = (cr * 100) + '%';
+  } else {
+    ui['car-target'].classList.remove('show', 'warn', 'crit');
+  }
   // 任务框
   if (curMission) updateMissionHud();
   // 通缉星
@@ -2722,6 +2794,11 @@ function onResize() {
   camera.aspect = w / h;
   camera.updateProjectionMatrix();
   updateRotateTip();
+  if (mapOpen) {
+    resizeBigMap();
+    mapScale = clamp(mapScale, mapFit * 0.8, mapFit * 14);
+    clampMapCenter(); drawBigMap();
+  }
 }
 var rotateDismissed = false;
 function updateRotateTip() {
@@ -2756,6 +2833,7 @@ function resetInputs() {
   input.firing = false; input.fireEdge = false;
   input.aimMouse = false; input.aimTouch = false; input.sprintTouch = false;
   input.jumpEdge = false; input.handbrake = false;
+  if (typeof syncToggleBtns === 'function') syncToggleBtns();
   if (ui['joystick-knob']) ui['joystick-knob'].style.transform = 'translate(0,0)';
   if (ui.joystick) ui.joystick.classList.remove('active');
 }
@@ -2889,6 +2967,9 @@ window.addEventListener('keydown', function (e) {
   var k = e.key.toLowerCase();
   if (k === 'arrowup' || k === 'arrowdown' || k === 'arrowleft' || k === 'arrowright' || k === ' ') e.preventDefault();
   if (e.repeat) { return; }
+  if (mapOpen) { if (k === 'escape' || k === 'g') closeMap(); return; }
+  if (editMode) { if (k === 'escape') exitButtonEditor(); return; }
+  if (k === 'g' && (state === 'playing' || state === 'paused')) { toggleMap(); return; }
   input.keys[k] = true;
   if (k === 't') { toggleFullscreen(); return; }
   if (k === 'v') { cycleView(); return; }
@@ -2939,6 +3020,7 @@ document.addEventListener('mousemove', function (e) {
 });
 document.addEventListener('contextmenu', function (e) { e.preventDefault(); });
 window.addEventListener('wheel', function (e) {
+  if (mapOpen || editMode) return;
   if (state !== 'playing') return;
   if (document.pointerLockElement === canvas || !IS_TOUCH) {
     if (e.deltaY > 0) switchWeapon((player.weapon + 1) % WEAPONS.length);
@@ -2952,7 +3034,7 @@ window.addEventListener('pointerdown', function (e) {
   if (state !== 'playing') return;
   if (e.pointerType === 'mouse') return;
   var tg = e.target;
-  if (tg && tg.closest && tg.closest('button, .overlay, #weapon-bar, #top-actions')) return;
+  if (tg && tg.closest && tg.closest('button, .overlay, #weapon-bar, #top-actions, #minimap, #hud-tr, #mm-expand, #map-overlay, #edit-bar')) return;
   if (input.lookId !== null) return;
   input.lookId = e.pointerId;
   input.lookX = e.clientX; input.lookY = e.clientY;
@@ -3050,8 +3132,22 @@ function bindTap(el, fn) {
   }, { passive: false });
 }
 bindHold($('btn-fire'), function () { if (state !== 'playing') return; input.firing = true; input.fireEdge = true; }, function () { input.firing = false; });
-bindHold($('btn-aim'), function () { input.aimTouch = true; }, function () { input.aimTouch = false; });
-bindHold($('btn-sprint'), function () { input.sprintTouch = true; }, function () { input.sprintTouch = false; });
+function syncToggleBtns() {
+  var a = $('btn-aim'), s = $('btn-sprint');
+  if (a) a.classList.toggle('active', !!input.aimTouch);
+  if (s) s.classList.toggle('active', !!input.sprintTouch);
+}
+function bindToggle(el, prop) {
+  if (!el) return;
+  el.addEventListener('pointerdown', function (e) {
+    e.preventDefault(); e.stopPropagation();
+    input[prop] = !input[prop];
+    syncToggleBtns();
+    try { el.setPointerCapture(e.pointerId); } catch (err) {}
+  });
+}
+bindToggle($('btn-aim'), 'aimTouch');
+bindToggle($('btn-sprint'), 'sprintTouch');
 bindTap($('btn-reload'), function () { if (state === 'playing') startReload(); });
 bindTap($('btn-switch'), function () { if (state === 'playing') cycleWeapon(); });
 bindTap($('btn-enter'), function () { if (state === 'playing') toggleEnterCar(); });
@@ -3077,6 +3173,358 @@ bindHold($('btn-jump'), function () {
   var el = $(id);
   if (el) el.addEventListener('pointerdown', function (e) { try { el.setPointerCapture(e.pointerId); } catch (err) {} }, { passive: true });
 });
+
+/* ================= v4：全屏地图（可拖动 / 缩放） ================= */
+var mapOpen = false, mapPrevPlaying = false, mapEverOpened = false, mapInited = false;
+var mapCanvas = $('bigmap'), mapCtx = mapCanvas ? mapCanvas.getContext('2d') : null;
+var mapCX = 0, mapCZ = 0, mapScale = 1, mapFit = 1, mapDpr = 1;
+var mapPts = {};
+var MAP_BOUND = WORLD_LIM + 44;
+function clampMapCenter() { var lim = MAP_BOUND - 20; mapCX = clamp(mapCX, -lim, lim); mapCZ = clamp(mapCZ, -lim, lim); }
+function resizeBigMap() {
+  if (!mapCanvas || !mapCtx) return;
+  var w = mapCanvas.clientWidth || window.innerWidth, h = mapCanvas.clientHeight || window.innerHeight;
+  if (w < 2 || h < 2) return;
+  mapDpr = Math.min(window.devicePixelRatio || 1, 2);
+  mapCanvas.width = Math.round(w * mapDpr);
+  mapCanvas.height = Math.round(h * mapDpr);
+  var nf = Math.min(w, h) / ((MAP_BOUND * 2) + 16);
+  if (!mapInited || mapScale < mapFit * 0.5) { mapScale = nf; mapInited = true; }
+  mapFit = nf;
+}
+function mapZoomAt(clientX, clientY, factor) {
+  if (!mapCanvas || !mapScale) return;
+  var rc = mapCanvas.getBoundingClientRect();
+  if (rc.width < 2 || rc.height < 2) return;
+  var px = clientX - rc.left, py = clientY - rc.top;
+  var wx = mapCX + (px - rc.width / 2) / mapScale, wz = mapCZ + (py - rc.height / 2) / mapScale;
+  mapScale = clamp(mapScale * factor, mapFit * 0.8, mapFit * 14);
+  mapCX = wx - (px - rc.width / 2) / mapScale;
+  mapCZ = wz - (py - rc.height / 2) / mapScale;
+  clampMapCenter();
+  drawBigMap();
+}
+function mapCenterZoom(factor) {
+  if (!mapCanvas) return;
+  var rc = mapCanvas.getBoundingClientRect();
+  mapZoomAt(rc.left + rc.width / 2, rc.top + rc.height / 2, factor);
+}
+function drawBigMap() {
+  if (!mapCtx || !mapCanvas) return;
+  var w = mapCanvas.width / mapDpr, h = mapCanvas.height / mapDpr;
+  if (w < 2 || h < 2) return;
+  var ctx = mapCtx, k = mapScale;
+  ctx.setTransform(mapDpr, 0, 0, mapDpr, 0, 0);
+  var bg = ctx.createLinearGradient(0, 0, 0, h);
+  bg.addColorStop(0, '#081427'); bg.addColorStop(1, '#040a15');
+  ctx.fillStyle = bg; ctx.fillRect(0, 0, w, h);
+  var sx = function (x) { return w / 2 + (x - mapCX) * k; };
+  var sz = function (z) { return h / 2 + (z - mapCZ) * k; };
+  var city0x = sx(-WORLD_LIM), city0z = sz(-WORLD_LIM), cityS = WORLD_LIM * 2 * k;
+  ctx.fillStyle = 'rgba(70,140,190,.10)';
+  var spacing = Math.max(26, 46 * k), ox = ((-mapCX * k) % spacing + spacing) % spacing, oz = ((-mapCZ * k) % spacing + spacing) % spacing;
+  for (var gx = ox; gx < w; gx += spacing) for (var gz = oz; gz < h; gz += spacing) ctx.fillRect(gx, gz, 1.6, 1.6);
+  ctx.fillStyle = '#0c1830'; ctx.fillRect(city0x, city0z, cityS, cityS);
+  ctx.strokeStyle = 'rgba(0,240,255,.45)'; ctx.lineWidth = Math.max(1.5, k * 1.2); ctx.strokeRect(city0x, city0z, cityS, cityS);
+  ctx.strokeStyle = '#22365f'; ctx.lineWidth = Math.max(1, ROAD * k); ctx.lineCap = 'butt';
+  for (var i = 0; i < ROADS.length; i++) {
+    var rx = sx(ROADS[i]);
+    if (rx > -ROAD * k && rx < w + ROAD * k) { ctx.beginPath(); ctx.moveTo(rx, city0z); ctx.lineTo(rx, city0z + cityS); ctx.stroke(); }
+    var rz = sz(ROADS[i]);
+    if (rz > -ROAD * k && rz < h + ROAD * k) { ctx.beginPath(); ctx.moveTo(city0x, rz); ctx.lineTo(city0x + cityS, rz); ctx.stroke(); }
+  }
+  ctx.strokeStyle = 'rgba(255,225,74,.30)'; ctx.lineWidth = Math.max(.6, k * .45);
+  ctx.setLineDash([Math.max(3, 4 * k), Math.max(3, 4 * k)]);
+  for (var i2 = 0; i2 < ROADS.length; i2++) {
+    var rx2 = sx(ROADS[i2]);
+    if (rx2 > 0 && rx2 < w) { ctx.beginPath(); ctx.moveTo(rx2, Math.max(city0z, 0)); ctx.lineTo(rx2, Math.min(city0z + cityS, h)); ctx.stroke(); }
+    var rz2 = sz(ROADS[i2]);
+    if (rz2 > 0 && rz2 < h) { ctx.beginPath(); ctx.moveTo(Math.max(city0x, 0), rz2); ctx.lineTo(Math.min(city0x + cityS, w), rz2); ctx.stroke(); }
+  }
+  ctx.setLineDash([]);
+  var parks = { '-104,-104': 1, '104,52': 1, '-52,104': 1 };
+  for (var a = 0; a < BLOCKS.length; a++) for (var b = 0; b < BLOCKS.length; b++) {
+    var bx = BLOCKS[a], bz = BLOCKS[b];
+    if (bx === 0 && bz === 0) continue;
+    var x0 = sx(bx - 18), z0 = sz(bz - 18), s = 36 * k;
+    if (x0 > w || z0 > h || x0 + s < 0 || z0 + s < 0) continue;
+    if (parks[bx + ',' + bz]) {
+      ctx.fillStyle = '#0f3d30'; ctx.fillRect(x0, z0, s, s);
+      ctx.strokeStyle = 'rgba(57,255,136,.35)'; ctx.lineWidth = Math.max(1, k * .7); ctx.strokeRect(x0, z0, s, s);
+      ctx.fillStyle = 'rgba(70,210,140,.55)';
+      for (var t = 0; t < 9; t++) {
+        var tx = sx(bx - 12 + (t % 3) * 12 + ((t * 7) % 5 - 2)), tz = sz(bz - 12 + Math.floor(t / 3) * 12 + ((t * 3) % 5 - 2));
+        ctx.beginPath(); ctx.arc(tx, tz, Math.max(1.5, 2.2 * k), 0, TAU); ctx.fill();
+      }
+    } else {
+      ctx.fillStyle = '#162848'; ctx.fillRect(x0, z0, s, s);
+      ctx.strokeStyle = 'rgba(110,160,230,.18)'; ctx.lineWidth = 1; ctx.strokeRect(x0, z0, s, s);
+    }
+  }
+  ctx.fillStyle = '#3a5488'; ctx.strokeStyle = 'rgba(160,205,255,.42)'; ctx.lineWidth = Math.max(.7, k * .6);
+  for (var br = 0; br < buildingRects.length; br++) {
+    var R = buildingRects[br];
+    if (R.x2 - R.x1 < 6.5 && R.z2 - R.z1 < 6.5) continue;
+    var Rbx = sx(R.x1), Rbz = sz(R.z1), Rbw = (R.x2 - R.x1) * k, Rbh = (R.z2 - R.z1) * k;
+    if (Rbx > w || Rbz > h || Rbx + Rbw < 0 || Rbz + Rbh < 0) continue;
+    ctx.fillRect(Rbx, Rbz, Rbw, Rbh);
+    if (k > 1.3) ctx.strokeRect(Rbx, Rbz, Rbw, Rbh);
+  }
+  var pcx = sx(0), pcz = sz(0);
+  ctx.fillStyle = '#0e4a60'; ctx.beginPath(); ctx.arc(pcx, pcz, Math.max(4, 17 * k), 0, TAU); ctx.fill();
+  ctx.strokeStyle = 'rgba(0,240,255,.6)'; ctx.lineWidth = Math.max(1, k * .8); ctx.stroke();
+  ctx.fillStyle = '#35c8ee'; ctx.beginPath(); ctx.arc(pcx, pcz, Math.max(2, 3.4 * k), 0, TAU); ctx.fill();
+  ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  ctx.font = '700 ' + Math.max(11, Math.min(22, Math.round(12 + k * 2.4))) + 'px "PingFang SC","Microsoft YaHei","Noto Sans CJK SC",sans-serif';
+  var label = function (text, x, z, color) {
+    var px = sx(x), pz = sz(z);
+    if (px < -50 || px > w + 50 || pz < 12 || pz > h - 12) return;
+    ctx.lineWidth = 3.5; ctx.strokeStyle = 'rgba(3,8,18,.88)'; ctx.strokeText(text, px, pz);
+    ctx.fillStyle = color || 'rgba(205,235,255,.78)'; ctx.fillText(text, px, pz);
+  };
+  label('旧港区', -128, 0); label('霓虹东区', 128, 0); label('北岸', 0, -140); label('南码头', 0, 140);
+  label('市中心', 52, -52); label('霓虹广场', 0, 31, 'rgba(120,245,255,.95)');
+  for (var p = 0; p < pickups.length; p++) {
+    var pk = pickups[p]; if (!pk.active) continue;
+    var ppx = sx(pk.x), ppz = sz(pk.z);
+    if (ppx < -4 || ppx > w + 4 || ppz < -4 || ppz > h + 4) continue;
+    ctx.fillStyle = pk.kind === 'cash' ? '#39ff88' : pk.kind === 'health' ? '#ff5a7a' : pk.kind === 'armor' ? '#5ab4ff' : '#ffe14a';
+    ctx.fillRect(ppx - 2.5, ppz - 2.5, 5, 5);
+  }
+  for (var c = 0; c < cars.length; c++) {
+    var car = cars[c]; if (car.mode === 'wreck' || car === player.inCar) continue;
+    var cpx = sx(car.x), cpz = sz(car.z);
+    if (cpx < -4 || cpx > w + 4 || cpz < -4 || cpz > h + 4) continue;
+    ctx.fillStyle = car.mode === 'traffic' ? 'rgba(220,232,245,.85)' : 'rgba(140,160,190,.8)';
+    ctx.fillRect(cpx - 2, cpz - 2, 4, 4);
+  }
+  for (var e = 0; e < enemies.length; e++) {
+    var en = enemies[e]; if (en.dead) continue;
+    var epx = sx(en.pos.x), epz = sz(en.pos.z);
+    if (epx < -6 || epx > w + 6 || epz < -6 || epz > h + 6) continue;
+    ctx.fillStyle = en.kind === 'cop' ? '#4da3ff' : '#ff4d6d';
+    ctx.beginPath(); ctx.arc(epx, epz, 3.2, 0, TAU); ctx.fill();
+  }
+  if (markerOn) {
+    var mpx = sx(markerPos.x), mpz = sz(markerPos.z);
+    ctx.fillStyle = '#ffe14a'; ctx.beginPath(); ctx.arc(mpx, mpz, 5, 0, TAU); ctx.fill();
+    ctx.strokeStyle = '#ffe14a'; ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.arc(mpx, mpz, 10 + Math.sin(performance.now() / 250) * 1.5, 0, TAU); ctx.stroke();
+  }
+  var pl = getPlayerPos(), yaw = player.inCar ? player.inCar.yaw : player.yaw;
+  var pposx = sx(pl.x), pposz = sz(pl.z);
+  ctx.save(); ctx.translate(pposx, pposz); ctx.rotate(Math.atan2(Math.sin(yaw), -Math.cos(yaw)));
+  ctx.fillStyle = '#00f0ff'; ctx.strokeStyle = 'rgba(2,10,20,.95)'; ctx.lineWidth = 2;
+  ctx.beginPath(); ctx.moveTo(0, -12); ctx.lineTo(8, 9); ctx.lineTo(0, 4.5); ctx.lineTo(-8, 9); ctx.closePath(); ctx.fill(); ctx.stroke();
+  ctx.restore();
+  ctx.font = '800 ' + Math.max(11, Math.min(16, Math.round(11 + k))) + 'px "PingFang SC",sans-serif';
+  ctx.fillStyle = 'rgba(0,240,255,.85)'; ctx.textAlign = 'left'; ctx.textBaseline = 'top';
+  ctx.fillText('N ▲ 北', 10, 10);
+}
+function openMap() {
+  if (mapOpen || editMode) return;
+  if (state !== 'playing' && state !== 'paused') return;
+  mapOpen = true; mapPrevPlaying = (state === 'playing');
+  if (state === 'playing') {
+    state = 'paused'; resetInputs();
+    try { if (document.pointerLockElement) document.exitPointerLock(); } catch (err) {}
+    syncBody(); updateRotateTip();
+  }
+  var ov = $('map-overlay'); if (ov) ov.classList.add('show');
+  if (!mapEverOpened) mapInited = false;
+  mapEverOpened = true;
+  resizeBigMap();
+  if (mapInited) { mapScale = clamp(mapScale, mapFit * 0.8, mapFit * 14); clampMapCenter(); }
+  var pl = getPlayerPos();
+  var ael = $('map-area'); if (ael) ael.textContent = '· ' + areaName(pl.x, pl.z);
+  drawBigMap();
+}
+function closeMap() {
+  if (!mapOpen) return;
+  mapOpen = false; mapPts = {};
+  var ov = $('map-overlay'); if (ov) ov.classList.remove('show');
+  if (mapCanvas) mapCanvas.classList.remove('grabbing');
+  if (mapPrevPlaying && state === 'paused') {
+    state = 'playing'; resetInputs(); syncBody(); requestLock(); updateRotateTip();
+  }
+}
+function toggleMap() { if (mapOpen) closeMap(); else openMap(); }
+if (mapCanvas) {
+  mapCanvas.addEventListener('pointerdown', function (e) {
+    e.preventDefault(); e.stopPropagation();
+    mapPts[e.pointerId] = { x: e.clientX, y: e.clientY };
+    try { mapCanvas.setPointerCapture(e.pointerId); } catch (err) {}
+    mapCanvas.classList.add('grabbing');
+  });
+  mapCanvas.addEventListener('pointermove', function (e) {
+    var pt = mapPts[e.pointerId]; if (!pt) return;
+    e.preventDefault();
+    var ids = Object.keys(mapPts);
+    if (ids.length >= 2) {
+      var idA = ids[0], idB = ids[1];
+      var a0 = mapPts[idA], b0 = mapPts[idB];
+      var before = Math.hypot(a0.x - b0.x, a0.y - b0.y);
+      var eid = String(e.pointerId);
+      if (idA === eid) { a0.x = e.clientX; a0.y = e.clientY; } else if (idB === eid) { b0.x = e.clientX; b0.y = e.clientY; }
+      var after = Math.hypot(a0.x - b0.x, a0.y - b0.y);
+      if (before > 4 && after > 4) mapZoomAt((a0.x + b0.x) / 2, (a0.y + b0.y) / 2, after / before);
+      return;
+    }
+    var dx = e.clientX - pt.x, dy = e.clientY - pt.y;
+    pt.x = e.clientX; pt.y = e.clientY;
+    mapCX -= dx / mapScale; mapCZ -= dy / mapScale;
+    clampMapCenter(); drawBigMap();
+  });
+  var mapPtrUp = function (e) {
+    if (!(e.pointerId in mapPts)) return;
+    delete mapPts[e.pointerId];
+    if (Object.keys(mapPts).length === 0) mapCanvas.classList.remove('grabbing');
+  };
+  mapCanvas.addEventListener('pointerup', mapPtrUp);
+  mapCanvas.addEventListener('pointercancel', mapPtrUp);
+  mapCanvas.addEventListener('wheel', function (e) {
+    e.preventDefault(); e.stopPropagation();
+    mapZoomAt(e.clientX, e.clientY, e.deltaY > 0 ? 0.86 : 1.16);
+  }, { passive: false });
+}
+(function () {
+  var b;
+  b = $('map-zoom-out'); if (b) b.addEventListener('click', function () { mapCenterZoom(0.8); });
+  b = $('map-zoom-in'); if (b) b.addEventListener('click', function () { mapCenterZoom(1.25); });
+  b = $('map-player'); if (b) b.addEventListener('click', function () {
+    var p = getPlayerPos(); mapCX = p.x; mapCZ = p.z;
+    if (mapScale < mapFit * 2.2) mapScale = mapFit * 6;
+    clampMapCenter(); drawBigMap();
+  });
+  b = $('map-close'); if (b) b.addEventListener('click', closeMap);
+  if (mmCanvas) mmCanvas.addEventListener('click', function (e) { e.preventDefault(); e.stopPropagation(); openMap(); });
+  b = $('mm-expand'); if (b) b.addEventListener('click', function (e) { e.preventDefault(); e.stopPropagation(); openMap(); });
+})();
+
+/* ================= v4：按钮自定义布局 ================= */
+var editMode = false;
+var LAYOUT_KEY = 'neonharbor_layout_v1';
+var savedLayout = {};
+try { savedLayout = JSON.parse(localStorage.getItem(LAYOUT_KEY) || '{}') || {}; } catch (err) { savedLayout = {}; }
+function layoutTargets() {
+  var list = [];
+  function add(el, key) { if (el) list.push({ el: el, key: key }); }
+  add($('joystick'), 'joystick');
+  ['btn-view', 'btn-switch', 'btn-sprint', 'btn-enter', 'btn-reload', 'btn-aim', 'btn-jump', 'btn-fire'].forEach(function (id) { add($(id), id); });
+  ['drv-fwd', 'drv-left', 'drv-back', 'drv-right'].forEach(function (id) { add($(id), id); });
+  ['btn-fullscreen', 'btn-mute', 'btn-radio', 'btn-pause'].forEach(function (id) { add($(id), id); });
+  var slots = document.querySelectorAll('#weapon-bar .wslot');
+  for (var i = 0; i < slots.length; i++) add(slots[i], 'wslot-' + i);
+  add($('hud-tr'), 'hud-tr');
+  return list;
+}
+function applySavedLayout() {
+  layoutTargets().forEach(function (t) {
+    var p = savedLayout[t.key];
+    if (p && typeof p.x === 'number' && typeof p.y === 'number') {
+      t.el.classList.add('nh-custom-pos');
+      t.el.style.left = (p.x * 100).toFixed(3) + 'vw';
+      t.el.style.top = (p.y * 100).toFixed(3) + 'vh';
+      t.el.style.right = 'auto';
+      t.el.style.bottom = 'auto';
+    }
+  });
+}
+function pinTargetsForEdit() {
+  layoutTargets().forEach(function (t) {
+    var el = t.el;
+    el.dataset.nhKey = t.key;
+    el.classList.add('nh-drag');
+    var r = el.getBoundingClientRect();
+    el.classList.add('nh-fixed');
+    el.style.left = Math.round(r.left) + 'px';
+    el.style.top = Math.round(r.top) + 'px';
+    el.style.right = 'auto';
+    el.style.bottom = 'auto';
+  });
+}
+function enterButtonEditor() {
+  if (editMode || mapOpen) return;
+  if (state === 'playing') pauseGame();
+  if (state !== 'paused') return;
+  editMode = true;
+  $('pause').classList.remove('show');
+  document.body.classList.add('edit-layout');
+  syncBody();
+  pinTargetsForEdit();
+  toast('拖动任意按钮到喜欢的位置，松手自动保存', 2200);
+}
+function exitButtonEditor() {
+  if (!editMode) return;
+  editMode = false;
+  document.body.classList.remove('edit-layout');
+  layoutTargets().forEach(function (t) {
+    var el = t.el;
+    el.classList.remove('nh-drag', 'nh-fixed', 'nh-custom-pos', 'dragging');
+    el.style.left = ''; el.style.top = ''; el.style.right = ''; el.style.bottom = '';
+  });
+  applySavedLayout();
+  if (state === 'paused') $('pause').classList.add('show');
+  toast('按钮布局已保存', 1400);
+}
+function resetButtonLayout() {
+  savedLayout = {};
+  try { localStorage.removeItem(LAYOUT_KEY); } catch (err) {}
+  layoutTargets().forEach(function (el) {
+    var e = el.el;
+    e.classList.remove('nh-custom-pos', 'nh-fixed', 'dragging');
+    e.style.left = ''; e.style.top = ''; e.style.right = ''; e.style.bottom = '';
+  });
+  if (editMode) pinTargetsForEdit();
+  toast('已重置为默认位置', 1500);
+}
+var editDrag = null;
+document.addEventListener('pointerdown', function (e) {
+  if (!editMode) return;
+  var t = e.target && e.target.closest ? e.target.closest('.nh-drag') : null;
+  if (!t) return;
+  e.preventDefault(); e.stopPropagation(); e.stopImmediatePropagation();
+  var r = t.getBoundingClientRect();
+  editDrag = { el: t, id: e.pointerId, sx: e.clientX, sy: e.clientY, l: r.left, t0: r.top, w: r.width, h: r.height };
+  t.classList.add('dragging');
+  try { t.setPointerCapture(e.pointerId); } catch (err) {}
+}, true);
+window.addEventListener('pointermove', function (e) {
+  if (!editDrag || e.pointerId !== editDrag.id) return;
+  e.preventDefault(); e.stopPropagation();
+  var d = editDrag;
+  var nx = d.l + (e.clientX - d.sx), ny = d.t0 + (e.clientY - d.sy);
+  nx = Math.max(0, Math.min(window.innerWidth - d.w, nx));
+  ny = Math.max(0, Math.min(window.innerHeight - d.h, ny));
+  d.el.style.left = nx.toFixed(1) + 'px';
+  d.el.style.top = ny.toFixed(1) + 'px';
+  d.el.style.right = 'auto'; d.el.style.bottom = 'auto';
+}, true);
+function endEditDrag(e) {
+  if (!editDrag) return;
+  if (e && e.pointerId !== undefined && e.pointerId !== editDrag.id) return;
+  var d = editDrag; editDrag = null;
+  d.el.classList.remove('dragging');
+  var r = d.el.getBoundingClientRect();
+  var x = Math.max(0, Math.min(1, r.left / Math.max(1, window.innerWidth)));
+  var y = Math.max(0, Math.min(1, r.top / Math.max(1, window.innerHeight)));
+  var key = d.el.dataset.nhKey;
+  if (key) {
+    savedLayout[key] = { x: x, y: y };
+    try { localStorage.setItem(LAYOUT_KEY, JSON.stringify(savedLayout)); } catch (err) {}
+    d.el.classList.add('nh-custom-pos');
+  }
+  d.el.style.left = (x * 100).toFixed(3) + 'vw';
+  d.el.style.top = (y * 100).toFixed(3) + 'vh';
+}
+window.addEventListener('pointerup', endEditDrag, true);
+window.addEventListener('pointercancel', endEditDrag, true);
+(function () {
+  var b;
+  b = $('custom-btn'); if (b) b.addEventListener('click', function () { initAudio(); enterButtonEditor(); });
+  b = $('edit-done'); if (b) b.addEventListener('click', exitButtonEditor);
+  b = $('edit-reset'); if (b) b.addEventListener('click', resetButtonLayout);
+})();
 
 /* ---------------- 主循环 ---------------- */
 buildWeaponBar();
@@ -3136,6 +3584,7 @@ function update(dt) {
   updateWanted(dt);
   // 受伤暗角
   hurtT = Math.max(0, hurtT - dt);
+  carTargetT = Math.max(0, carTargetT - dt);
   var vig = clamp((1 - player.health / 100) * 0.3 + hurtT * 1.6, 0, 0.9);
   ui['hurt-vignette'].style.opacity = vig.toFixed(2);
   // 时间
@@ -3202,6 +3651,7 @@ buildWeaponBar();
 applyQuality();
 syncBody();
 updateHud();
+applySavedLayout();
 // 菜单界面默认相机
 camera.position.set(0, 9, 30);
 camera.lookAt(0, 4, 0);
@@ -3220,9 +3670,17 @@ window.__NH = {
   input: input, tick: function (dt) { if (state === 'playing') update(dt); },
   enterCar: enterCar, exitCar: exitCar, toggleEnterCar: toggleEnterCar, switchWeapon: switchWeapon,
   damagePlayer: damagePlayer, addWanted: addWanted, get quality() { return quality; },
+  damageCar: damageCar, resolveBulletHit: resolveBulletHit, carCoversPoint: carCoversPoint,
+  get carTargetT() { return carTargetT; },
   damageEnemy: damageEnemy, killEnemy: killEnemy, respawn: respawn, die: die, pauseGame: pauseGame, resumeGame: resumeGame,
   get wstates() { return wstates; }, get weapons() { return WEAPONS; }, get camYaw() { return camYaw; }, get camPitch() { return camPitch; },
-  scene: scene, camera: camera, renderer: renderer, T: T, water: water, get playerObj() { return playerObj; }, H: { hemi: hemi, sun: sun, rim: rim, plazaLight: plazaLight }
+  scene: scene, camera: camera, renderer: renderer, T: T, water: water, get playerObj() { return playerObj; }, H: { hemi: hemi, sun: sun, rim: rim, plazaLight: plazaLight },
+  openMap: openMap, closeMap: closeMap, toggleMap: toggleMap, get mapOpen() { return mapOpen; },
+  get mapState() { return { cx: mapCX, cz: mapCZ, scale: mapScale, fit: mapFit }; },
+  setMapView: function (cx, cz, sc) { if (typeof cx === 'number') mapCX = cx; if (typeof cz === 'number') mapCZ = cz; if (typeof sc === 'number') mapScale = sc; clampMapCenter(); drawBigMap(); },
+  drawBigMap: drawBigMap, enterButtonEditor: enterButtonEditor, exitButtonEditor: exitButtonEditor,
+  resetButtonLayout: resetButtonLayout, applySavedLayout: applySavedLayout, layoutTargets: layoutTargets,
+  get editMode() { return editMode; }, savedLayout: function () { return savedLayout; }
 };
 
 })();
