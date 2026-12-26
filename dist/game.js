@@ -152,10 +152,21 @@ scene.add(headLight.target);
 })();
 
 var waterMat = new T.ShaderMaterial({
-  uniforms: { uTime: { value: 0 } },
-  vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+  fog: true,
+  uniforms: T.UniformsUtils.merge([T.UniformsLib.fog, { uTime: { value: 0 } }]),
+  vertexShader: [
+    'varying vec2 vUv;',
+    '#include <fog_pars_vertex>',
+    'void main(){',
+    '  vUv = uv;',
+    '  vec4 mvPosition = modelViewMatrix * vec4(position, 1.0);',
+    '  gl_Position = projectionMatrix * mvPosition;',
+    '  #include <fog_vertex>',
+    '}'
+  ].join('\n'),
   fragmentShader: [
     'uniform float uTime; varying vec2 vUv;',
+    '#include <fog_pars_fragment>',
     'float hash(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }',
     'float noise(vec2 p){ vec2 i = floor(p); vec2 f = fract(p); f = f*f*(3.0-2.0*f);',
     '  return mix(mix(hash(i), hash(i+vec2(1.0,0.0)), f.x), mix(hash(i+vec2(0.0,1.0)), hash(i+vec2(1.0,1.0)), f.x), f.y); }',
@@ -170,6 +181,9 @@ var waterMat = new T.ShaderMaterial({
     '  vec3 col = mix(deep, cyan, glow * 0.8);',
     '  col += pink * smoothstep(0.82, 1.0, w2) * 0.55;',
     '  gl_FragColor = vec4(col, 1.0);',
+    '  #include <tonemapping_fragment>',
+    '  #include <encodings_fragment>',
+    '  #include <fog_fragment>',
     '}'
   ].join('\n')
 });
@@ -275,7 +289,7 @@ roadPlane.rotation.x = -Math.PI / 2;
 roadPlane.position.y = 0.02;
 roadPlane.receiveShadow = true;
 scene.add(roadPlane);
-shootables.push(roadPlane);shootables.push(roadPlane);
+shootables.push(roadPlane);
 
 var slabGeo = new T.BoxGeometry(38, 0.12, 38);
 var pavingTex = makePavingTexture();
@@ -314,21 +328,31 @@ function makeWindowTexture(seed) {
   }
   var tex = new T.CanvasTexture(c);
   tex.encoding = T.sRGBEncoding;
+  tex.wrapS = tex.wrapT = T.RepeatWrapping;
+  tex.anisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy());
   return tex;
 }
 var baseWindowTex = [makeWindowTexture(11), makeWindowTexture(29), makeWindowTexture(53), makeWindowTexture(77)];
-var baseBuildingMat = baseWindowTex.map(function (tex) {
-  return new T.MeshStandardMaterial({ map: tex, emissive: 0xffffff, emissiveMap: tex, emissiveIntensity: 0.72, roughness: 0.52, metalness: 0.38, envMapIntensity: 0.65 });
-});
+var roofMat = new T.MeshStandardMaterial({ color: 0x141b2b, roughness: 0.82, metalness: 0.3, envMapIntensity: 0.5 });
+var winTexCache = {};
 var unitBox = new T.BoxGeometry(1, 1, 1);
 
 function addBuilding(cx, cz, w, h, d, colorIdx) {
   var base = baseWindowTex[colorIdx % baseWindowTex.length];
-  var tex = base.clone();
-  tex.needsUpdate = true;
-  tex.repeat.set(Math.max(1, Math.round(w / 6)), Math.max(1, Math.round(h / 4.2)));
-  var mat = new T.MeshStandardMaterial({ map: tex, emissive: 0xffffff, emissiveMap: tex, emissiveIntensity: 0.72, roughness: 0.52, metalness: 0.38, envMapIntensity: 0.65 });
-  var mesh = new T.Mesh(unitBox, mat);
+  // 每格窗约 1.5m 宽 × 3m 高；整张窗户贴图 8 列 × 16 行，按整数行列缩放，避免半截窗格
+  // 侧向面（±x）横向对应进深 d，正面（±z）横向对应面宽 w；屋顶用纯色材质
+  var ci = colorIdx % baseWindowTex.length;
+  var rows = Math.max(2, Math.round(h / 3));
+  var colsX = Math.max(2, Math.round(d / 1.5)), colsZ = Math.max(2, Math.round(w / 1.5));
+  function texFor(cols, rr) {
+    var key = ci + '|' + cols + '|' + rr;
+    var tx = winTexCache[key];
+    if (!tx) { tx = base.clone(); tx.needsUpdate = true; tx.repeat.set(cols / 8, rr / 16); winTexCache[key] = tx; }
+    return tx;
+  }
+  function wallMat(tx) { return new T.MeshStandardMaterial({ map: tx, emissive: 0xffffff, emissiveMap: tx, emissiveIntensity: 0.72, roughness: 0.52, metalness: 0.38, envMapIntensity: 0.65 }); }
+  var matX = wallMat(texFor(colsX, rows)), matZ = wallMat(texFor(colsZ, rows));
+  var mesh = new T.Mesh(unitBox, [matX, matX, roofMat, roofMat, matZ, matZ]);
   mesh.scale.set(w, h, d);
   mesh.position.set(cx, GROUND_Y + h / 2, cz);
   mesh.castShadow = true; mesh.receiveShadow = true;
@@ -448,7 +472,7 @@ function makeLamp(x, z) {
   // 道路虚线
   (function () {
     var dashGeo = new T.PlaneGeometry(0.22, 2.4);
-    var dashMat = new T.MeshBasicMaterial({ color: 0x8fa4c4, transparent: true, opacity: 0.45 });
+    var dashMat = new T.MeshBasicMaterial({ color: 0x8fa4c4, transparent: true, opacity: 0.45, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 });
     var count = 0, perRoad = 62;
     var inst = new T.InstancedMesh(dashGeo, dashMat, ROADS.length * perRoad * 2);
     var dummy = new T.Object3D();
@@ -466,6 +490,7 @@ function makeLamp(x, z) {
     }
     inst.count = count;
     inst.instanceMatrix.needsUpdate = true;
+    inst.frustumCulled = false;
     scene.add(inst);
   })();
 })();
@@ -1999,6 +2024,8 @@ function updateRockets(dt) {
     if (hit) {
       explode(r.pos.clone());
       scene.remove(r.mesh);
+      r.mesh.geometry.dispose();
+      r.mesh.material.dispose();
       rockets.splice(i, 1);
     }
   }
@@ -2678,6 +2705,10 @@ var mmCanvas = $('minimap'), mctx = mmCanvas.getContext('2d');
 function drawMinimap() {
   if (!mctx) return;
   var W = 220, cx = W / 2, cy = W / 2;
+  var mmDpr = Math.min(window.devicePixelRatio || 1, 2);
+  var mmSize = Math.round(W * mmDpr);
+  if (mmCanvas.width !== mmSize) { mmCanvas.width = mmSize; mmCanvas.height = mmSize; }
+  mctx.setTransform(mmDpr, 0, 0, mmDpr, 0, 0);
   var pos = getPlayerPos();
   var yaw = player.inCar ? player.inCar.yaw : player.yaw;
   var k = W / 150;
@@ -2750,8 +2781,8 @@ function drawMinimap() {
 var QUALITY = {
   ultra: { pr: 2, shadows: true, shadowSize: 2048, fog: 0.0015, rain: true },
   high: { pr: 1.35, shadows: true, shadowSize: 1024, fog: 0.0020, rain: true },
-  medium: { pr: 1.0, shadows: false, shadowSize: 1024, fog: 0.0023, rain: true },
-  low: { pr: 0.75, shadows: false, shadowSize: 512, fog: 0.0030, rain: false }
+  medium: { pr: 1.5, shadows: false, shadowSize: 1024, fog: 0.0023, rain: true },
+  low: { pr: 0.9, shadows: false, shadowSize: 512, fog: 0.0030, rain: false }
 };
 function loadQuality() {
   try {
@@ -2967,8 +2998,8 @@ window.addEventListener('keydown', function (e) {
   var k = e.key.toLowerCase();
   if (k === 'arrowup' || k === 'arrowdown' || k === 'arrowleft' || k === 'arrowright' || k === ' ') e.preventDefault();
   if (e.repeat) { return; }
-  if (mapOpen) { if (k === 'escape' || k === 'g') closeMap(); return; }
   if (editMode) { if (k === 'escape') exitButtonEditor(); return; }
+  if (mapOpen) { if (k === 'escape' || k === 'g') closeMap(); return; }
   if (k === 'g' && (state === 'playing' || state === 'paused')) { toggleMap(); return; }
   input.keys[k] = true;
   if (k === 't') { toggleFullscreen(); return; }
@@ -3351,6 +3382,7 @@ function closeMap() {
 function toggleMap() { if (mapOpen) closeMap(); else openMap(); }
 if (mapCanvas) {
   mapCanvas.addEventListener('pointerdown', function (e) {
+    if (editMode) return;
     e.preventDefault(); e.stopPropagation();
     mapPts[e.pointerId] = { x: e.clientX, y: e.clientY };
     try { mapCanvas.setPointerCapture(e.pointerId); } catch (err) {}
@@ -3402,11 +3434,11 @@ if (mapCanvas) {
 })();
 
 /* ================= v4：按钮自定义布局 ================= */
-var editMode = false;
+var editMode = false, editScope = 'hud';
 var LAYOUT_KEY = 'neonharbor_layout_v1';
 var savedLayout = {};
 try { savedLayout = JSON.parse(localStorage.getItem(LAYOUT_KEY) || '{}') || {}; } catch (err) { savedLayout = {}; }
-function layoutTargets() {
+function hudLayoutTargets() {
   var list = [];
   function add(el, key) { if (el) list.push({ el: el, key: key }); }
   add($('joystick'), 'joystick');
@@ -3416,8 +3448,16 @@ function layoutTargets() {
   var slots = document.querySelectorAll('#weapon-bar .wslot');
   for (var i = 0; i < slots.length; i++) add(slots[i], 'wslot-' + i);
   add($('hud-tr'), 'hud-tr');
+  add($('mm-expand'), 'mm-expand');
   return list;
 }
+function mapLayoutTargets() {
+  var list = [];
+  function add(el, key) { if (el) list.push({ el: el, key: key }); }
+  ['map-zoom-out', 'map-zoom-in', 'map-player', 'map-close'].forEach(function (id) { add($(id), id); });
+  return list;
+}
+function layoutTargets() { return hudLayoutTargets().concat(mapLayoutTargets()); }
 function applySavedLayout() {
   layoutTargets().forEach(function (t) {
     var p = savedLayout[t.key];
@@ -3430,8 +3470,8 @@ function applySavedLayout() {
     }
   });
 }
-function pinTargetsForEdit() {
-  layoutTargets().forEach(function (t) {
+function pinTargetsForEdit(targets) {
+  (targets || hudLayoutTargets()).forEach(function (t) {
     var el = t.el;
     el.dataset.nhKey = t.key;
     el.classList.add('nh-drag');
@@ -3447,25 +3487,40 @@ function enterButtonEditor() {
   if (editMode || mapOpen) return;
   if (state === 'playing') pauseGame();
   if (state !== 'paused') return;
-  editMode = true;
+  editMode = true; editScope = 'hud';
   $('pause').classList.remove('show');
+  document.body.classList.remove('edit-map');
   document.body.classList.add('edit-layout');
   syncBody();
-  pinTargetsForEdit();
+  pinTargetsForEdit(hudLayoutTargets());
   toast('拖动任意按钮到喜欢的位置，松手自动保存', 2200);
+}
+function enterMapButtonEditor() {
+  if (editMode || !mapOpen) return;
+  editMode = true; editScope = 'map';
+  document.body.classList.add('edit-layout', 'edit-map');
+  pinTargetsForEdit(mapLayoutTargets());
+  toast('拖动地图按钮到喜欢的位置，松手自动保存', 2200);
 }
 function exitButtonEditor() {
   if (!editMode) return;
-  editMode = false;
-  document.body.classList.remove('edit-layout');
+  var wasMap = editScope === 'map';
+  editMode = false; editScope = 'hud';
+  document.body.classList.remove('edit-layout', 'edit-map');
   layoutTargets().forEach(function (t) {
     var el = t.el;
     el.classList.remove('nh-drag', 'nh-fixed', 'nh-custom-pos', 'dragging');
     el.style.left = ''; el.style.top = ''; el.style.right = ''; el.style.bottom = '';
   });
   applySavedLayout();
-  if (state === 'paused') $('pause').classList.add('show');
-  toast('按钮布局已保存', 1400);
+  if (wasMap) {
+    var ov = $('map-overlay'); if (ov) ov.classList.add('show');
+    drawBigMap();
+    toast('地图按钮布局已保存', 1400);
+  } else {
+    if (state === 'paused') $('pause').classList.add('show');
+    toast('按钮布局已保存', 1400);
+  }
 }
 function resetButtonLayout() {
   savedLayout = {};
@@ -3475,7 +3530,7 @@ function resetButtonLayout() {
     e.classList.remove('nh-custom-pos', 'nh-fixed', 'dragging');
     e.style.left = ''; e.style.top = ''; e.style.right = ''; e.style.bottom = '';
   });
-  if (editMode) pinTargetsForEdit();
+  if (editMode) pinTargetsForEdit(editScope === 'map' ? mapLayoutTargets() : hudLayoutTargets());
   toast('已重置为默认位置', 1500);
 }
 var editDrag = null;
@@ -3522,9 +3577,17 @@ window.addEventListener('pointercancel', endEditDrag, true);
 (function () {
   var b;
   b = $('custom-btn'); if (b) b.addEventListener('click', function () { initAudio(); enterButtonEditor(); });
+  b = $('map-edit'); if (b) b.addEventListener('click', function (e) { e.preventDefault(); e.stopPropagation(); enterMapButtonEditor(); });
   b = $('edit-done'); if (b) b.addEventListener('click', exitButtonEditor);
   b = $('edit-reset'); if (b) b.addEventListener('click', resetButtonLayout);
 })();
+/* 自定义模式下屏蔽按钮本身的点击动作（编辑栏除外），避免拖动时误触 */
+document.addEventListener('click', function (e) {
+  if (!editMode) return;
+  var t = e.target;
+  if (t && t.closest && t.closest('#edit-bar')) return;
+  e.preventDefault(); e.stopPropagation(); e.stopImmediatePropagation();
+}, true);
 
 /* ---------------- 主循环 ---------------- */
 buildWeaponBar();
@@ -3551,7 +3614,7 @@ function updateInputState() {
   if (player.inCar) input.jumpEdge = false;
 }
 function updateAmbient(dt, playing) {
-  waterMat.uniforms.uTime.value += dt;
+  waterMat.uniforms.uTime.value = (waterMat.uniforms.uTime.value + dt) % 600;
   if (markerOn) {
     markerGroup.userData.ring.rotation.z += dt * 1.6;
     markerGroup.rotation.y += dt * 0.3;
@@ -3578,6 +3641,13 @@ function update(dt) {
     if (w.auto || input.fireEdge) tryFire();
   }
   input.fireEdge = false;
+  // 阴影范围跟随玩家（阳光方向保持恒定）
+  if (renderer.shadowMap.enabled) {
+    var sl = getPlayerPos();
+    sun.position.set(sl.x + 42, 70, sl.z + 30);
+    sun.target.position.set(sl.x, 0, sl.z);
+    sun.target.updateMatrixWorld();
+  }
   updateCamera(dt, false);
   updateAmbient(dt, true);
   updateMission(dt);
@@ -3678,7 +3748,7 @@ window.__NH = {
   openMap: openMap, closeMap: closeMap, toggleMap: toggleMap, get mapOpen() { return mapOpen; },
   get mapState() { return { cx: mapCX, cz: mapCZ, scale: mapScale, fit: mapFit }; },
   setMapView: function (cx, cz, sc) { if (typeof cx === 'number') mapCX = cx; if (typeof cz === 'number') mapCZ = cz; if (typeof sc === 'number') mapScale = sc; clampMapCenter(); drawBigMap(); },
-  drawBigMap: drawBigMap, enterButtonEditor: enterButtonEditor, exitButtonEditor: exitButtonEditor,
+  drawBigMap: drawBigMap, enterButtonEditor: enterButtonEditor, enterMapButtonEditor: enterMapButtonEditor, exitButtonEditor: exitButtonEditor, hudLayoutTargets: hudLayoutTargets, mapLayoutTargets: mapLayoutTargets,
   resetButtonLayout: resetButtonLayout, applySavedLayout: applySavedLayout, layoutTargets: layoutTargets,
   get editMode() { return editMode; }, savedLayout: function () { return savedLayout; }
 };
