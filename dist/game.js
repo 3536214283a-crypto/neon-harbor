@@ -42,52 +42,89 @@ try {
 renderer.setSize(window.innerWidth, window.innerHeight, false);
 renderer.outputEncoding = T.sRGBEncoding;
 renderer.toneMapping = T.ACESFilmicToneMapping;
-renderer.toneMappingExposure = 1.12;
-renderer.shadowMap.type = T.PCFShadowMap;
+renderer.toneMappingExposure = 1.06;
+renderer.shadowMap.type = T.PCFSoftShadowMap;
+renderer.shadowMap.enabled = true;
 
 var scene = new T.Scene();
 scene.background = makeSkyTexture();
-scene.fog = new T.FogExp2(0x0b1028, 0.0024);
+scene.fog = new T.FogExp2(0x14103a, 0.0020);
+
+// 环境反射贴图（给金属车漆 / 玻璃 / 潮湿路面用）
+var envTex = null;
+if (!(/[?&]noenv=1/.test(location.search))) try {
+  var pmrem = new T.PMREMGenerator(renderer);
+  var envScene = new T.Scene();
+  envScene.background = makeSkyTexture();
+  var envGlow1 = new T.Mesh(new T.SphereGeometry(30, 16, 12), new T.MeshBasicMaterial({ color: 0xff5aa0 }));
+  envGlow1.position.set(-50, 20, -40); envScene.add(envGlow1);
+  var envGlow2 = new T.Mesh(new T.SphereGeometry(24, 16, 12), new T.MeshBasicMaterial({ color: 0x35e0ff }));
+  envGlow2.position.set(45, 26, 30); envScene.add(envGlow2);
+  var envGlow3 = new T.Mesh(new T.SphereGeometry(18, 16, 12), new T.MeshBasicMaterial({ color: 0xffc27a }));
+  envGlow3.position.set(10, 55, 10); envScene.add(envGlow3);
+  envTex = pmrem.fromScene(envScene, 0.03).texture;
+  scene.environment = envTex;
+  pmrem.dispose();
+} catch (e) { envTex = null; }
 
 var camera = new T.PerspectiveCamera(62, window.innerWidth / window.innerHeight, 0.1, 1200);
 camera.position.set(0, 9, 30);
 
 function makeSkyTexture() {
-  var c = document.createElement('canvas'); c.width = 32; c.height = 256;
+  var c = document.createElement('canvas'); c.width = 64; c.height = 512;
   var g = c.getContext('2d');
-  var gr = g.createLinearGradient(0, 0, 0, 256);
-  gr.addColorStop(0.0, '#040612');
-  gr.addColorStop(0.42, '#0b1030');
-  gr.addColorStop(0.72, '#1d1240');
-  gr.addColorStop(0.88, '#3a1748');
-  gr.addColorStop(1.0, '#0d1024');
-  g.fillStyle = gr; g.fillRect(0, 0, 32, 256);
+  var gr = g.createLinearGradient(0, 0, 0, 512);
+  gr.addColorStop(0.0, '#02030b');
+  gr.addColorStop(0.28, '#070b26');
+  gr.addColorStop(0.5, '#171043');
+  gr.addColorStop(0.68, '#3a1959');
+  gr.addColorStop(0.8, '#7b2963');
+  gr.addColorStop(0.87, '#c94a72');
+  gr.addColorStop(0.92, '#41204f');
+  gr.addColorStop(1.0, '#090b1c');
+  g.fillStyle = gr; g.fillRect(0, 0, 64, 512);
   var tex = new T.CanvasTexture(c);
   tex.encoding = T.sRGBEncoding;
   return tex;
 }
+function makeRadialTex() {
+  var c = document.createElement('canvas'); c.width = c.height = 128;
+  var g = c.getContext('2d');
+  var gr = g.createRadialGradient(64, 64, 0, 64, 64, 64);
+  gr.addColorStop(0.0, 'rgba(255,255,255,1)');
+  gr.addColorStop(0.25, 'rgba(255,255,255,0.65)');
+  gr.addColorStop(0.55, 'rgba(255,255,255,0.2)');
+  gr.addColorStop(1.0, 'rgba(255,255,255,0)');
+  g.fillStyle = gr; g.fillRect(0, 0, 128, 128);
+  return new T.CanvasTexture(c);
+}
+var glowTex = makeRadialTex();
 
 /* ---------------- 灯光 ---------------- */
-var hemi = new T.HemisphereLight(0x9fb4ff, 0x1a0f24, 0.85);
+var hemi = new T.HemisphereLight(0x86a8ff, 0x2a1435, 0.55);
 scene.add(hemi);
-var sun = new T.DirectionalLight(0xffb3cf, 1.05);
-sun.position.set(70, 130, 50);
-sun.castShadow = false;
-sun.shadow.camera.left = -110; sun.shadow.camera.right = 110;
-sun.shadow.camera.top = 110; sun.shadow.camera.bottom = -110;
-sun.shadow.camera.near = 10; sun.shadow.camera.far = 380;
-sun.shadow.bias = -0.0006;
+var sun = new T.DirectionalLight(0xffc6de, 1.55);
+sun.position.set(42, 70, 30);
+sun.castShadow = true;
+sun.shadow.camera.left = -70; sun.shadow.camera.right = 70;
+sun.shadow.camera.top = 70; sun.shadow.camera.bottom = -70;
+sun.shadow.camera.near = 10; sun.shadow.camera.far = 260;
+sun.shadow.bias = -0.0004;
+sun.shadow.normalBias = 0.05;
+sun.shadow.radius = 2.4;
 sun.shadow.mapSize.set(1024, 1024);
 scene.add(sun);
-var rim = new T.DirectionalLight(0x00e0ff, 0.45);
+scene.add(sun.target);
+var rim = new T.DirectionalLight(0x00dcff, 0.9);
 rim.position.set(-80, 40, -60);
 scene.add(rim);
-var plazaLight = new T.PointLight(0x00e5ff, 1.4, 60, 1.8);
+var plazaLight = new T.PointLight(0x00e5ff, 1.5, 60, 1.8);
 plazaLight.position.set(0, 8, 0);
 scene.add(plazaLight);
-var plazaLight2 = new T.PointLight(0xff2d95, 1.1, 55, 1.8);
-plazaLight2.position.set(26, 7, -26);
-scene.add(plazaLight2);
+var headLight = new T.SpotLight(0xfff0d6, 2.4, 60, 0.55, 0.6, 1.3);
+headLight.visible = false;
+scene.add(headLight);
+scene.add(headLight.target);
 
 /* ---------------- 天空 / 星点 / 水面 / 雨 ---------------- */
 (function () {
@@ -104,6 +141,14 @@ scene.add(plazaLight2);
   var stars = new T.Points(geo, mat);
   stars.frustumCulled = false;
   scene.add(stars);
+  var moon = new T.Sprite(new T.SpriteMaterial({ map: glowTex, color: 0xffd8ec, transparent: true, opacity: 0.95, blending: T.AdditiveBlending, depthWrite: false, fog: false }));
+  moon.scale.set(130, 130, 1);
+  moon.position.set(-260, 230, -520);
+  scene.add(moon);
+  var moonCore = new T.Sprite(new T.SpriteMaterial({ map: glowTex, color: 0xffffff, transparent: true, opacity: 0.9, depthWrite: false, fog: false }));
+  moonCore.scale.set(34, 34, 1);
+  moonCore.position.copy(moon.position);
+  scene.add(moonCore);
 })();
 
 var waterMat = new T.ShaderMaterial({
@@ -173,46 +218,107 @@ var buildingRects = [];
 var buildingMeshes = [];
 var shootables = [];
 
-var groundMat = new T.MeshLambertMaterial({ color: 0x0c0f18 });
-var roadPlane = new T.Mesh(new T.PlaneGeometry(430, 430), new T.MeshLambertMaterial({ color: 0x0a0c14 }));
-roadPlane.rotation.x = -Math.PI / 2;
-roadPlane.position.y = 0.02;
-roadPlane.receiveShadow = true;
-scene.add(roadPlane);
-shootables.push(roadPlane);
-
-var slabGeo = new T.BoxGeometry(38, 0.12, 38);
-var slabMat = new T.MeshLambertMaterial({ color: 0x171c2c });
-var curbMat = new T.MeshBasicMaterial({ color: 0x2a3350 });
-
-function makeWindowTexture(seed) {
-  var c = document.createElement('canvas'); c.width = 128; c.height = 256;
+function makeAsphaltTexture() {
+  var c = document.createElement('canvas'); c.width = c.height = 512;
   var g = c.getContext('2d');
-  g.fillStyle = '#0d1322'; g.fillRect(0, 0, 128, 256);
-  var rng = mulberry32(seed);
-  var cols = 8, rows = 16, cw = 128 / cols, ch = 256 / rows;
-  var pal = ['#ffd98a', '#8fe9ff', '#ff8ad8', '#9affc8', '#ffb37a', '#a9c4ff'];
-  for (var r = 0; r < rows; r++) {
-    for (var cc = 0; cc < cols; cc++) {
-      if (rng() < 0.44) {
-        g.globalAlpha = 0.55 + rng() * 0.45;
-        g.fillStyle = pal[Math.floor(rng() * pal.length)];
-      } else {
-        g.globalAlpha = 0.9; g.fillStyle = '#080c18';
-      }
-      g.fillRect(cc * cw + 2, r * ch + 2, cw - 4, ch - 5);
+  g.fillStyle = '#141824'; g.fillRect(0, 0, 512, 512);
+  for (var i = 0; i < 5000; i++) {
+    var v = 18 + Math.floor(srand() * 30);
+    g.fillStyle = 'rgba(' + v + ',' + (v + 3) + ',' + (v + 16) + ',' + (0.3 + srand() * 0.4) + ')';
+    g.fillRect(srand() * 512, srand() * 512, 1 + srand() * 2, 1 + srand() * 2);
+  }
+  for (var k = 0; k < 26; k++) {
+    g.strokeStyle = 'rgba(8,10,18,0.55)'; g.lineWidth = 1 + srand() * 1.4;
+    g.beginPath();
+    var x0 = srand() * 512, y0 = srand() * 512;
+    g.moveTo(x0, y0);
+    g.lineTo(x0 + (srand() - 0.5) * 90, y0 + (srand() - 0.5) * 90);
+    g.stroke();
+  }
+  for (var b2 = 0; b2 < 14; b2++) {
+    g.fillStyle = 'rgba(30,36,58,' + (0.25 + srand() * 0.2) + ')';
+    g.beginPath(); g.ellipse(srand() * 512, srand() * 512, 14 + srand() * 30, 8 + srand() * 14, srand() * 3, 0, Math.PI * 2); g.fill();
+  }
+  var tex = new T.CanvasTexture(c);
+  tex.wrapS = tex.wrapT = T.RepeatWrapping; tex.repeat.set(26, 26);
+  tex.encoding = T.sRGBEncoding;
+  tex.anisotropy = 4;
+  return tex;
+}
+function makePavingTexture() {
+  var c = document.createElement('canvas'); c.width = c.height = 256;
+  var g = c.getContext('2d');
+  g.fillStyle = '#252c42'; g.fillRect(0, 0, 256, 256);
+  for (var y = 0; y < 4; y++) {
+    for (var x = 0; x < 4; x++) {
+      var v = 34 + Math.floor(srand() * 14);
+      g.fillStyle = 'rgb(' + v + ',' + (v + 4) + ',' + (v + 22) + ')';
+      g.fillRect(x * 64 + 2, y * 64 + 2, 60, 60);
+      g.fillStyle = 'rgba(255,255,255,0.04)';
+      g.fillRect(x * 64 + 2, y * 64 + 2, 60, 3);
     }
   }
-  g.globalAlpha = 1;
+  g.strokeStyle = '#111524'; g.lineWidth = 4;
+  for (var i = 0; i <= 4; i++) {
+    g.beginPath(); g.moveTo(i * 64, 0); g.lineTo(i * 64, 256); g.stroke();
+    g.beginPath(); g.moveTo(0, i * 64); g.lineTo(256, i * 64); g.stroke();
+  }
   var tex = new T.CanvasTexture(c);
   tex.wrapS = tex.wrapT = T.RepeatWrapping;
   tex.encoding = T.sRGBEncoding;
   tex.anisotropy = 4;
   return tex;
 }
+var roadTex = makeAsphaltTexture();
+var roadPlane = new T.Mesh(new T.PlaneGeometry(430, 430), new T.MeshStandardMaterial({ map: roadTex, color: 0xd6ddff, roughness: 0.32, metalness: 0.32, envMapIntensity: 1.0 }));
+roadPlane.rotation.x = -Math.PI / 2;
+roadPlane.position.y = 0.02;
+roadPlane.receiveShadow = true;
+scene.add(roadPlane);
+shootables.push(roadPlane);shootables.push(roadPlane);
+
+var slabGeo = new T.BoxGeometry(38, 0.12, 38);
+var pavingTex = makePavingTexture();
+pavingTex.repeat.set(5, 5);
+var slabMat = new T.MeshStandardMaterial({ map: pavingTex, roughness: 0.62, metalness: 0.18, envMapIntensity: 0.55 });
+var curbMat = new T.MeshStandardMaterial({ color: 0x3a4870, roughness: 0.5, metalness: 0.4, emissive: 0x0e1830, emissiveIntensity: 0.6 });
+
+function makeWindowTexture(seed) {
+  var rand = mulberry32(seed);
+  var c = document.createElement('canvas'); c.width = 128; c.height = 256;
+  var g = c.getContext('2d');
+  g.fillStyle = '#070a14'; g.fillRect(0, 0, 128, 256);
+  var cols = 8, rows = 16, cw = 128 / cols, ch = 256 / rows;
+  var litColors = ['255,214,140', '140,220,255', '255,150,210', '190,255,220', '255,190,120'];
+  for (var r = 0; r < rows; r++) {
+    for (var col = 0; col < cols; col++) {
+      var lit = rand() > 0.5;
+      var x = col * cw + 2, y = r * ch + 2, w = cw - 4, h = ch - 4;
+      if (lit) {
+        var cc = litColors[Math.floor(rand() * litColors.length)];
+        g.fillStyle = 'rgba(' + cc + ',0.95)';
+        g.fillRect(x, y, w, h);
+        g.fillStyle = 'rgba(255,255,255,0.28)';
+        g.fillRect(x, y, w, 2);
+        if (rand() > 0.6) { g.fillStyle = 'rgba(0,0,0,0.35)'; g.fillRect(x + w * 0.45, y, w * 0.1, h); }
+      } else {
+        g.fillStyle = 'rgba(22,32,60,0.95)';
+        g.fillRect(x, y, w, h);
+        g.fillStyle = 'rgba(70,110,170,0.25)';
+        g.fillRect(x, y, w, h * 0.4);
+      }
+      g.strokeStyle = 'rgba(120,160,220,0.22)';
+      g.lineWidth = 1;
+      g.strokeRect(col * cw + 0.5, r * ch + 0.5, cw - 1, ch - 1);
+    }
+  }
+  var tex = new T.CanvasTexture(c);
+  tex.encoding = T.sRGBEncoding;
+  return tex;
+}
 var baseWindowTex = [makeWindowTexture(11), makeWindowTexture(29), makeWindowTexture(53), makeWindowTexture(77)];
 var baseBuildingMat = baseWindowTex.map(function (tex) {
-  return new T.MeshLambertMaterial({ map: tex, emissive: 0x555577, emissiveMap: tex, emissiveIntensity: 0.7 });
+  return new T.MeshStandardMaterial({ map: tex, emissive: 0xffffff, emissiveMap: tex, emissiveIntensity: 0.72, roughness: 0.52, metalness: 0.38, envMapIntensity: 0.65 });
 });
 var unitBox = new T.BoxGeometry(1, 1, 1);
 
@@ -221,7 +327,7 @@ function addBuilding(cx, cz, w, h, d, colorIdx) {
   var tex = base.clone();
   tex.needsUpdate = true;
   tex.repeat.set(Math.max(1, Math.round(w / 6)), Math.max(1, Math.round(h / 4.2)));
-  var mat = new T.MeshLambertMaterial({ map: tex, emissive: 0x555577, emissiveMap: tex, emissiveIntensity: 0.7 });
+  var mat = new T.MeshStandardMaterial({ map: tex, emissive: 0xffffff, emissiveMap: tex, emissiveIntensity: 0.72, roughness: 0.52, metalness: 0.38, envMapIntensity: 0.65 });
   var mesh = new T.Mesh(unitBox, mat);
   mesh.scale.set(w, h, d);
   mesh.position.set(cx, GROUND_Y + h / 2, cz);
@@ -252,23 +358,35 @@ function addBuilding(cx, cz, w, h, d, colorIdx) {
   }
 }
 
+var treeTrunkMat = new T.MeshStandardMaterial({ color: 0x3d2c22, roughness: 0.9 });
+var leafMatA = new T.MeshStandardMaterial({ color: 0x1a6b4a, roughness: 0.85, flatShading: true });
+var leafMatB = new T.MeshStandardMaterial({ color: 0x14523c, roughness: 0.85, flatShading: true });
+var leafGeoBig = new T.IcosahedronGeometry(1.35, 1);
+var leafGeoSmall = new T.IcosahedronGeometry(0.95, 1);
+var trunkGeo = new T.CylinderGeometry(0.14, 0.24, 2.1, 8);
 function makeTree(x, z) {
   var g = new T.Group();
-  var trunk = new T.Mesh(new T.CylinderGeometry(0.16, 0.24, 1.8, 6), new T.MeshLambertMaterial({ color: 0x3a2a22 }));
-  trunk.position.y = 0.9 + GROUND_Y;
-  var top = new T.Mesh(new T.ConeGeometry(1.25, 2.9, 7), new T.MeshLambertMaterial({ color: 0x14563e, emissive: 0x032015 }));
-  top.position.y = 3.1 + GROUND_Y;
-  g.add(trunk, top);
+  var trunk = new T.Mesh(trunkGeo, treeTrunkMat);
+  trunk.position.y = 1.05 + GROUND_Y; trunk.castShadow = true; g.add(trunk);
+  var l1 = new T.Mesh(leafGeoBig, leafMatA); l1.position.y = 3.0 + GROUND_Y; l1.castShadow = true; g.add(l1);
+  var l2 = new T.Mesh(leafGeoSmall, leafMatB); l2.position.set(0.75, 2.45 + GROUND_Y, 0.3); l2.castShadow = true; g.add(l2);
+  var l3 = new T.Mesh(leafGeoSmall, leafMatA); l3.position.set(-0.65, 2.5 + GROUND_Y, -0.4); l3.rotation.y = 1.3; l3.castShadow = true; g.add(l3);
   g.position.set(x, 0, z);
+  g.rotation.y = sr(0, TAU);
   scene.add(g);
 }
+var lampPoleMat = new T.MeshStandardMaterial({ color: 0x2a3350, roughness: 0.4, metalness: 0.7 });
+var lampBulbMat = new T.MeshStandardMaterial({ color: 0xdfffff, emissive: 0x9fe8ff, emissiveIntensity: 2.4, roughness: 0.3 });
+var lampGlowMat = new T.SpriteMaterial({ map: glowTex, color: 0x8fe6ff, transparent: true, opacity: 0.75, blending: T.AdditiveBlending, depthWrite: false });
+var lampPoleGeo = new T.CylinderGeometry(0.065, 0.11, 5.6, 8);
+var lampBulbGeo = new T.SphereGeometry(0.24, 10, 8);
+var lampArmGeo = new T.BoxGeometry(0.1, 0.1, 1.1);
 function makeLamp(x, z) {
   var g = new T.Group();
-  var pole = new T.Mesh(new T.CylinderGeometry(0.07, 0.1, 5.2, 6), new T.MeshLambertMaterial({ color: 0x242c42 }));
-  pole.position.y = 2.6;
-  var bulb = new T.Mesh(new T.SphereGeometry(0.28, 8, 6), new T.MeshBasicMaterial({ color: 0x9ff4ff }));
-  bulb.position.y = 5.3;
-  g.add(pole, bulb);
+  var pole = new T.Mesh(lampPoleGeo, lampPoleMat); pole.position.y = 2.8; pole.castShadow = true; g.add(pole);
+  var arm = new T.Mesh(lampArmGeo, lampPoleMat); arm.position.set(0, 5.55, 0.5); g.add(arm);
+  var bulb = new T.Mesh(lampBulbGeo, lampBulbMat); bulb.position.set(0, 5.45, 1.0); g.add(bulb);
+  var sp = new T.Sprite(lampGlowMat); sp.scale.set(3.2, 3.2, 1); sp.position.set(0, 5.45, 1.0); g.add(sp);
   g.position.set(x, GROUND_Y, z);
   scene.add(g);
 }
@@ -378,40 +496,157 @@ function circleBlocked(x, z, r) {
 
 /* ---------------- 人物模型 ---------------- */
 var pedTops = [0x2e6fff, 0xff7a2f, 0x39c58a, 0xdcdcdc, 0xb44dff, 0xffd23f, 0xe0507a, 0x4dc7e8, 0x8a6bff];
+var thighGeo = new T.CapsuleGeometry(0.098, 0.3, 4, 8); thighGeo.translate(0, -0.2, 0);
+var shinGeo = new T.CapsuleGeometry(0.082, 0.3, 4, 8); shinGeo.translate(0, -0.2, 0);
+var upperArmGeo = new T.CapsuleGeometry(0.062, 0.2, 4, 8); upperArmGeo.translate(0, -0.14, 0);
+var forearmGeo = new T.CapsuleGeometry(0.052, 0.19, 4, 8); forearmGeo.translate(0, -0.13, 0);
+var shoeGeo = new T.BoxGeometry(0.13, 0.085, 0.27); shoeGeo.translate(0, 0.0, 0.055);
+var handGeo = new T.SphereGeometry(0.055, 8, 6);
+var hipGeo = new T.SphereGeometry(0.17, 10, 8);
+var torsoGeo = new T.CylinderGeometry(0.205, 0.155, 0.46, 12);
+var chestGeo = new T.SphereGeometry(0.2, 12, 8);
+var neckGeo = new T.CylinderGeometry(0.055, 0.065, 0.1, 8);
+var headGeo = new T.SphereGeometry(0.155, 14, 10);
+var hairGeo = new T.SphereGeometry(0.168, 14, 10, 0, Math.PI * 2, 0, Math.PI * 0.56);
+hairGeo.rotateX(-0.22);
+var hairBackGeo = new T.BoxGeometry(0.26, 0.4, 0.1); hairBackGeo.translate(0, -0.18, 0);
+var visorGeo = new T.BoxGeometry(0.27, 0.075, 0.05);
+var noseGeo = new T.BoxGeometry(0.04, 0.055, 0.05);
+var beltGeo = new T.CylinderGeometry(0.178, 0.178, 0.06, 12);
+
 function makeHuman(opt) {
   opt = opt || {};
-  var g = new T.Group();
-  var topC = opt.top !== undefined ? opt.top : 0x2e6fff;
+  var topC = opt.top !== undefined ? opt.top : 0x3a5fd9;
+  var pantsC = opt.pants !== undefined ? opt.pants : 0x1a2030;
   var skinC = opt.skin !== undefined ? opt.skin : 0xd8a37c;
-  var topMat = new T.MeshLambertMaterial({ color: topC, emissive: new T.Color(topC).multiplyScalar(0.12) });
-  var pantsMat = new T.MeshLambertMaterial({ color: opt.pants !== undefined ? opt.pants : 0x161c2c });
-  var skinMat = new T.MeshLambertMaterial({ color: skinC });
-  var legGeo = new T.BoxGeometry(0.2, 0.8, 0.24);
-  var armGeo = new T.BoxGeometry(0.16, 0.64, 0.2);
-  function limb(x, y, geo, mat) {
-    var p = new T.Group(); p.position.set(x, y, 0);
-    var m = new T.Mesh(geo, mat); m.position.y = -geo.parameters.height / 2; m.castShadow = true;
-    p.add(m); g.add(p); return p;
+  var hairC = opt.hair !== undefined ? opt.hair : 0x1a1a24;
+  var bottomC = opt.bottom !== undefined ? opt.bottom : 0x11141f;
+  var topMat = new T.MeshStandardMaterial({ color: topC, roughness: 0.72, metalness: 0.08 });
+  var pantsMat = new T.MeshStandardMaterial({ color: pantsC, roughness: 0.8, metalness: 0.05 });
+  var skinMat = new T.MeshStandardMaterial({ color: skinC, roughness: 0.62, metalness: 0.02 });
+  var hairMat = new T.MeshStandardMaterial({ color: hairC, roughness: 0.85, metalness: 0.05 });
+  var bottomMat = new T.MeshStandardMaterial({ color: bottomC, roughness: 0.6, metalness: 0.15 });
+  var visorMat = new T.MeshStandardMaterial({ color: 0x0a1020, emissive: opt.visor !== undefined ? opt.visor : 0x00e5ff, emissiveIntensity: 1.9, roughness: 0.15, metalness: 0.6 });
+
+  var group = new T.Group();
+  var rig = new T.Group();
+  group.add(rig);
+
+  // 骨盆
+  var pelvis = new T.Mesh(hipGeo, pantsMat);
+  pelvis.scale.set(1.05, 0.78, 0.85);
+  pelvis.position.y = 0.93;
+  pelvis.castShadow = true;
+  rig.add(pelvis);
+
+  // 腿
+  var legL = new T.Group(); legL.position.set(-0.105, 0.93, 0); rig.add(legL);
+  var thighL = new T.Mesh(thighGeo, pantsMat); thighL.castShadow = true; legL.add(thighL);
+  var kneeL = new T.Group(); kneeL.position.set(0, -0.4, 0); legL.add(kneeL);
+  var shinL = new T.Mesh(shinGeo, pantsMat); shinL.castShadow = true; kneeL.add(shinL);
+  var shoeL = new T.Mesh(shoeGeo, bottomMat); shoeL.position.set(0, -0.43, 0.03); shoeL.castShadow = true; kneeL.add(shoeL);
+
+  var legR = new T.Group(); legR.position.set(0.105, 0.93, 0); rig.add(legR);
+  var thighR = new T.Mesh(thighGeo, pantsMat); thighR.castShadow = true; legR.add(thighR);
+  var kneeR = new T.Group(); kneeR.position.set(0, -0.4, 0); legR.add(kneeR);
+  var shinR = new T.Mesh(shinGeo, pantsMat); shinR.castShadow = true; kneeR.add(shinR);
+  var shoeR = new T.Mesh(shoeGeo, bottomMat); shoeR.position.set(0, -0.43, 0.03); shoeR.castShadow = true; kneeR.add(shoeR);
+
+  // 躯干
+  var torso = new T.Group();
+  torso.position.set(0, 0.95, 0);
+  rig.add(torso);
+  var belt = new T.Mesh(beltGeo, bottomMat); belt.position.y = 0.02; torso.add(belt);
+  var waist = new T.Mesh(torsoGeo, topMat); waist.position.y = 0.25; waist.castShadow = true; waist.scale.set(1.15, 1, 0.8); torso.add(waist);
+  var chest = new T.Mesh(chestGeo, topMat); chest.position.y = 0.45; chest.scale.set(1.25, 1.0, 0.78); chest.castShadow = true; torso.add(chest);
+  // 肩部装饰（护甲风）
+  var padGeo = new T.SphereGeometry(0.088, 10, 8);
+  var shoulderPadL = new T.Mesh(padGeo, bottomMat); shoulderPadL.position.set(-0.255, 0.52, 0); shoulderPadL.scale.set(1, 0.7, 1); torso.add(shoulderPadL);
+  var shoulderPadR = new T.Mesh(padGeo, bottomMat); shoulderPadR.position.set(0.255, 0.52, 0); shoulderPadR.scale.set(1, 0.7, 1); torso.add(shoulderPadR);
+
+  // 头
+  var neck = new T.Mesh(neckGeo, skinMat); neck.position.y = 0.62; torso.add(neck);
+  var head = new T.Group();
+  head.position.set(0, 0.76, 0);
+  torso.add(head);
+  var skull = new T.Mesh(headGeo, skinMat); skull.scale.set(0.96, 1.05, 1.0); skull.castShadow = true; head.add(skull);
+  var hair = new T.Mesh(hairGeo, hairMat); hair.position.y = 0.012; head.add(hair);
+  if (opt.longHair) {
+    var hb = new T.Mesh(hairBackGeo, hairMat); hb.position.set(0, 0.13, -0.12); hb.rotation.x = -0.12; head.add(hb);
   }
-  var legL = limb(-0.14, 0.8, legGeo, pantsMat);
-  var legR = limb(0.14, 0.8, legGeo, pantsMat);
-  var torso = new T.Mesh(new T.BoxGeometry(0.58, 0.7, 0.34), topMat);
-  torso.position.y = 1.12; torso.castShadow = true; g.add(torso);
-  var head = new T.Mesh(new T.BoxGeometry(0.36, 0.36, 0.36), skinMat);
-  head.position.y = 1.66; head.castShadow = true; g.add(head);
-  var visor = new T.Mesh(new T.BoxGeometry(0.38, 0.1, 0.06), new T.MeshBasicMaterial({ color: opt.visor !== undefined ? opt.visor : 0x00f0ff }));
-  visor.position.set(0, 1.71, 0.19); g.add(visor);
-  var armL = limb(-0.4, 1.4, armGeo, topMat);
-  var armR = limb(0.4, 1.4, armGeo, topMat);
-  return { group: g, legL: legL, legR: legR, armL: armL, armR: armR, torso: torso, head: head, phase: 0 };
+  var visor = new T.Mesh(visorGeo, visorMat); visor.position.set(0, 0.015, 0.135); head.add(visor);
+  var nose = new T.Mesh(noseGeo, skinMat); nose.position.set(0, -0.045, 0.155); head.add(nose);
+
+  // 手臂
+  var armL = new T.Group(); armL.position.set(-0.27, 0.5, 0); torso.add(armL);
+  var upperL = new T.Mesh(upperArmGeo, topMat); upperL.castShadow = true; armL.add(upperL);
+  var elbowL = new T.Group(); elbowL.position.set(0, -0.3, 0); armL.add(elbowL);
+  var foreL = new T.Mesh(forearmGeo, skinMat); foreL.castShadow = true; elbowL.add(foreL);
+  var handL = new T.Mesh(handGeo, skinMat); handL.position.set(0, -0.27, 0); elbowL.add(handL);
+
+  var armR = new T.Group(); armR.position.set(0.27, 0.5, 0); torso.add(armR);
+  var upperR = new T.Mesh(upperArmGeo, topMat); upperR.castShadow = true; armR.add(upperR);
+  var elbowR = new T.Group(); elbowR.position.set(0, -0.3, 0); armR.add(elbowR);
+  var foreR = new T.Mesh(forearmGeo, skinMat); foreR.castShadow = true; elbowR.add(foreR);
+  var handR = new T.Mesh(handGeo, skinMat); handR.position.set(0, -0.27, 0); elbowR.add(handR);
+
+  // 枪（握在右手）
+  var gun = new T.Group();
+  gun.position.set(0, -0.27, 0.05);
+  elbowR.add(gun);
+  var gunMat = new T.MeshStandardMaterial({ color: 0x14161d, roughness: 0.35, metalness: 0.85 });
+  var gunBody = new T.Mesh(new T.BoxGeometry(0.055, 0.09, 0.3), gunMat); gunBody.position.set(0, 0.02, 0.1); gun.add(gunBody);
+  var gunBarrel = new T.Mesh(new T.CylinderGeometry(0.02, 0.02, 0.16, 8), gunMat); gunBarrel.rotation.x = Math.PI / 2; gunBarrel.position.set(0, 0.04, 0.3); gun.add(gunBarrel);
+  var gunGrip = new T.Mesh(new T.BoxGeometry(0.045, 0.12, 0.06), gunMat); gunGrip.position.set(0, -0.05, 0.02); gunGrip.rotation.x = 0.25; gun.add(gunGrip);
+  gun.visible = !!opt.gun;
+
+  group.rotation.order = 'YXZ';
+  return { group: group, rig: rig, legL: legL, legR: legR, kneeL: kneeL, kneeR: kneeR, armL: armL, armR: armR, elbowL: elbowL, elbowR: elbowR, torso: torso, head: head, neck: neck, gun: gun, phase: 0, aimLeg: -1 };
 }
 function animHuman(h, moving, dt, speed) {
-  if (!moving) { h.legL.rotation.x *= 0.85; h.legR.rotation.x *= 0.85; h.armL.rotation.x *= 0.85; if (h.armR.userData && h.armR.userData.aim) return; h.armR.rotation.x *= 0.85; return; }
-  h.phase += dt * (speed || 8) * 1.1;
-  var sw = Math.sin(h.phase) * 0.62;
-  h.legL.rotation.x = sw; h.legR.rotation.x = -sw;
-  h.armL.rotation.x = -sw * 0.75;
-  if (!(h.armR.userData && h.armR.userData.aim)) h.armR.rotation.x = sw * 0.75;
+  var aiming = h.armR.userData && h.armR.userData.aim;
+  if (aiming) {
+    if (moving) {
+      h.phase += dt * (speed || 8) * 1.2;
+      var s = Math.sin(h.phase), c = Math.cos(h.phase);
+      h.legL.rotation.x = s * 0.82;
+      h.legR.rotation.x = -s * 0.82;
+      h.kneeL.rotation.x = Math.max(0, -c) * 1.05;
+      h.kneeR.rotation.x = Math.max(0, c) * 1.05;
+    } else {
+      lagPose(h.legL, 0, dt, 7); lagPose(h.legR, 0, dt, 7);
+      lagPose(h.kneeL, 0, dt, 7); lagPose(h.kneeR, 0, dt, 7);
+    }
+    lagPose(h.armL, -1.2, dt, 9);
+    lagPose(h.elbowL, 0.9, dt, 9);
+    h.armR.rotation.x = -1.35; h.elbowR.rotation.x = -0.05;
+    h.rig.position.y = lerp(h.rig.position.y, 0.015, 1 - Math.exp(-8 * dt));
+    h.rig.rotation.x = lerp(h.rig.rotation.x, 0.03, 1 - Math.exp(-8 * dt));
+    h.torso.rotation.y = lerp(h.torso.rotation.y, -0.12, 1 - Math.exp(-8 * dt));
+  } else if (moving) {
+    h.phase += dt * (speed || 7.5) * 1.2;
+    var s2 = Math.sin(h.phase), c2 = Math.cos(h.phase);
+    h.legL.rotation.x = s2 * 0.78; h.legR.rotation.x = -s2 * 0.78;
+    h.kneeL.rotation.x = (0.1 + Math.max(0, -c2) * 1.05); h.kneeR.rotation.x = (0.1 + Math.max(0, c2) * 1.05);
+    h.armL.rotation.x = -s2 * 0.72; h.armR.rotation.x = s2 * 0.72;
+    h.elbowL.rotation.x = 0.25 + Math.max(0, -s2) * 0.55; h.elbowR.rotation.x = 0.25 + Math.max(0, s2) * 0.55;
+    h.rig.position.y = Math.abs(Math.cos(h.phase)) * -0.04 + 0.02;
+    h.rig.rotation.x = lerp(h.rig.rotation.x, 0.09, 1 - Math.exp(-8 * dt));
+    h.rig.rotation.z = Math.sin(h.phase) * 0.025;
+    h.torso.rotation.y = s2 * 0.09;
+  } else {
+    lagPose(h.legL, 0, dt, 6); lagPose(h.legR, 0, dt, 6);
+    lagPose(h.kneeL, 0, dt, 6); lagPose(h.kneeR, 0, dt, 6);
+    lagPose(h.armL, 0.05, dt, 6); lagPose(h.armR, 0.05, dt, 6);
+    lagPose(h.elbowL, 0.15, dt, 6); lagPose(h.elbowR, 0.15, dt, 6);
+    h.rig.position.y = lerp(h.rig.position.y, 0, 1 - Math.exp(-6 * dt));
+    h.rig.rotation.x = lerp(h.rig.rotation.x, 0, 1 - Math.exp(-6 * dt));
+    h.rig.rotation.z = lerp(h.rig.rotation.z, 0, 1 - Math.exp(-6 * dt));
+    h.torso.rotation.y = lerp(h.torso.rotation.y, 0, 1 - Math.exp(-6 * dt));
+  }
+}
+function lagPose(obj, target, dt, k) {
+  obj.rotation.x = lerp(obj.rotation.x, target, 1 - Math.exp(-(k || 8) * dt));
 }
 
 /* ---------------- 武器 ---------------- */
@@ -433,56 +668,263 @@ var player = {
   health: 100, armor: 0, money: 500,
   inCar: null, weapon: 0, fireCd: 0, reloading: 0, animT: 0
 };
-var playerObj = makeHuman({ top: 0x00d9ff, pants: 0x10131f, visor: 0xff2d95 });
+var playerObj = makeHuman({ top: 0x00d9ff, pants: 0x10131f, visor: 0xff2d95, gun: true, hair: 0x1a2038, longHair: true });
 playerObj.group.userData.entity = { kind: 'player', ref: player };
 scene.add(playerObj.group);
 
 var camYaw = 0, camPitch = 0.28;
 
+/* ---------------- 粒子特效（烟 / 火花） ---------------- */
+function sfxCrash() { sfxNoise(0.3, 0.32, 300); sfxTone(85, 0.22, 'sawtooth', 0.2, 38); }
+var FX = (function () {
+  var pool = [];
+  var fgrp = new T.Group(); scene.add(fgrp);
+  function get() {
+    for (var i = 0; i < pool.length; i++) if (!pool[i].active) return pool[i];
+    if (pool.length >= 60) return null;
+    var mat = new T.SpriteMaterial({ map: glowTex, color: 0xffffff, transparent: true, opacity: 0.5, depthWrite: false });
+    var sp = new T.Sprite(mat);
+    sp.visible = false; fgrp.add(sp);
+    var p = { sp: sp, active: false, life: 0, maxLife: 1, vx: 0, vy: 0, vz: 0, s0: 1, s1: 2, op: 0.5, grav: 0, drag: 1 };
+    pool.push(p); return p;
+  }
+  function emit(x, y, z, vx, vy, vz, life, s0, s1, op, color, additive, grav, drag) {
+    var p = get(); if (!p) return;
+    p.active = true; p.life = life; p.maxLife = life;
+    p.sp.position.set(x, y, z); p.vx = vx; p.vy = vy; p.vz = vz;
+    p.s0 = s0; p.s1 = s1; p.op = op; p.grav = grav || 0; p.drag = drag === undefined ? 1 : drag;
+    p.sp.material.color.setHex(color); p.sp.material.opacity = op;
+    p.sp.material.blending = additive ? T.AdditiveBlending : T.NormalBlending;
+    p.sp.visible = true; p.sp.scale.set(s0, s0, 1);
+  }
+  function update(dt) {
+    for (var i = 0; i < pool.length; i++) {
+      var p = pool[i]; if (!p.active) continue;
+      p.life -= dt;
+      if (p.life <= 0) { p.active = false; p.sp.visible = false; continue; }
+      var k = 1 - p.life / p.maxLife;
+      p.vy -= p.grav * dt;
+      var d = Math.exp(-p.drag * dt);
+      p.vx *= d; p.vz *= d;
+      p.sp.position.x += p.vx * dt; p.sp.position.y += p.vy * dt; p.sp.position.z += p.vz * dt;
+      var s = p.s0 + (p.s1 - p.s0) * k;
+      p.sp.scale.set(s, s, 1);
+      p.sp.material.opacity = p.op * (1 - k);
+    }
+  }
+  return { emit: emit, update: update };
+})();
+function spawnSmoke(x, y, z, power) {
+  FX.emit(x + rand(-0.25, 0.25), y, z + rand(-0.25, 0.25), rand(-0.7, 0.7), rand(0.5, 1.5), rand(-0.7, 0.7), rand(0.55, 0.95), 0.55, 2.7 + (power || 0), 0.32, 0x8f9bb0, false, -0.35, 1.6);
+}
+function spawnSparks(x, y, z, n) {
+  for (var i = 0; i < n; i++) {
+    var a = rand(0, TAU), s = rand(2, 7.5);
+    FX.emit(x, y, z, Math.cos(a) * s, rand(1, 5.5), Math.sin(a) * s, rand(0.18, 0.42), 0.16, 0.04, 0.95, 0xffc23d, true, 16, 0.5);
+  }
+}
+
 /* ---------------- 车辆 ---------------- */
 var cars = [];
 var carNames = ['霓虹 GT', '夜行者', '港口出租', '电光轿跑', '午夜魅影', '蓝焰 RS'];
 var carColors = [0x00e5ff, 0xff2d95, 0xffd23f, 0x8b5cff, 0xff7a2f, 0xe8eef8, 0x2c3348, 0x36e08a];
-var glassMat = new T.MeshLambertMaterial({ color: 0x0c1626, emissive: 0x0a2233, transparent: true, opacity: 0.92 });
-var wheelMat = new T.MeshLambertMaterial({ color: 0x0a0c12 });
-var wheelGeo = new T.CylinderGeometry(0.38, 0.38, 0.28, 10);
-var lightMat = new T.MeshBasicMaterial({ color: 0xfff2b0 });
-var tailMat = new T.MeshBasicMaterial({ color: 0xff2d55 });
+var glassMat = new T.MeshStandardMaterial({ color: 0x0a1526, roughness: 0.06, metalness: 0.45, transparent: true, opacity: 0.84, envMapIntensity: 1.9 });
 
-function buildCarMesh(colorHex) {
-  var g = new T.Group();
-  var bodyMat = new T.MeshLambertMaterial({ color: colorHex, emissive: new T.Color(colorHex).multiplyScalar(0.14) });
-  var body = new T.Mesh(new T.BoxGeometry(4.2, 0.72, 1.95), bodyMat);
-  body.position.y = 0.72; body.castShadow = true; g.add(body);
-  var lower = new T.Mesh(new T.BoxGeometry(4.35, 0.3, 2.0), new T.MeshLambertMaterial({ color: 0x0b0e16 }));
-  lower.position.y = 0.36; g.add(lower);
-  var cabin = new T.Mesh(new T.BoxGeometry(2.0, 0.58, 1.68), glassMat);
-  cabin.position.set(-0.25, 1.34, 0); cabin.castShadow = true; g.add(cabin);
-  var roof = new T.Mesh(new T.BoxGeometry(1.7, 0.1, 1.5), bodyMat);
-  roof.position.set(-0.25, 1.65, 0); g.add(roof);
-  for (var i = 0; i < 4; i++) {
-    var side = i < 2 ? 1 : -1, front = (i % 2 === 0) ? 1 : -1;
-    var w = new T.Mesh(wheelGeo, wheelMat);
-    w.rotation.z = Math.PI / 2;
-    w.position.set(front * 1.38, 0.4, side * 0.95);
-    g.add(w);
+var tireGeo = new T.CylinderGeometry(0.37, 0.37, 0.27, 22, 1); tireGeo.rotateZ(Math.PI / 2);
+var rimGeo = new T.CylinderGeometry(0.235, 0.235, 0.278, 18); rimGeo.rotateZ(Math.PI / 2);
+var hubGeo = new T.CylinderGeometry(0.07, 0.07, 0.292, 12); hubGeo.rotateZ(Math.PI / 2);
+var spokeGeo = new T.BoxGeometry(0.288, 0.058, 0.43);
+var tireMat = new T.MeshStandardMaterial({ color: 0x0b0c11, roughness: 0.92, metalness: 0.0 });
+var rimMat = new T.MeshStandardMaterial({ color: 0xcfd6e4, roughness: 0.16, metalness: 0.95, envMapIntensity: 1.3 });
+var carTrimMat = new T.MeshStandardMaterial({ color: 0x0b0e15, roughness: 0.5, metalness: 0.45 });
+var chromeMat = new T.MeshStandardMaterial({ color: 0xdde4f0, roughness: 0.12, metalness: 1.0, envMapIntensity: 1.4 });
+var headLampMat = new T.MeshStandardMaterial({ color: 0xffffff, emissive: 0xfff0cc, emissiveIntensity: 2.6, roughness: 0.2 });
+var plateMat = new T.MeshStandardMaterial({ color: 0xd8deea, roughness: 0.5, metalness: 0.2 });
+
+var CAR_SPECS = {
+  coupe: {
+    width: 1.82, axF: 1.38, axR: 1.38, frontZ: 2.24, rearZ: -2.2, beltY: 1.0, headY: 0.78, tailY: 0.86, spoiler: true, bPillarZ: 0.55,
+    body: [[-2.2, 0.3], [-2.23, 0.62], [-2.17, 0.9], [-1.75, 0.97], [-1.25, 1.0], [1.02, 1.0], [1.68, 0.93], [2.12, 0.84], [2.25, 0.68], [2.22, 0.36], [2.0, 0.24], [-2.0, 0.24]],
+    greenhouse: [[-1.3, 1.0], [-0.72, 1.31], [-0.08, 1.35], [0.6, 1.31], [1.2, 1.0]]
+  },
+  sedan: {
+    width: 1.86, axF: 1.42, axR: 1.44, frontZ: 2.3, rearZ: -2.28, beltY: 1.02, headY: 0.82, tailY: 0.9, spoiler: false, bPillarZ: 0.0,
+    body: [[-2.28, 0.3], [-2.3, 0.62], [-2.25, 0.95], [-1.9, 1.0], [-1.45, 1.02], [1.02, 1.02], [1.75, 0.96], [2.16, 0.88], [2.3, 0.72], [2.28, 0.36], [2.05, 0.24], [-2.05, 0.24]],
+    greenhouse: [[-1.35, 1.02], [-0.88, 1.42], [-0.3, 1.46], [0.22, 1.46], [0.72, 1.42], [1.22, 1.02]]
+  },
+  van: {
+    width: 1.92, axF: 1.46, axR: 1.5, frontZ: 2.32, rearZ: -2.32, beltY: 1.1, headY: 0.88, tailY: 1.05, spoiler: false, bPillarZ: 0.2,
+    body: [[-2.32, 0.3], [-2.34, 1.02], [-2.3, 1.1], [1.3, 1.1], [1.95, 1.06], [2.34, 0.96], [2.34, 0.5], [2.24, 0.3], [2.0, 0.22], [-2.0, 0.22]],
+    greenhouse: [[-2.3, 1.1], [-2.3, 1.76], [-2.12, 1.86], [0.45, 1.86], [1.3, 1.1]]
   }
-  for (var l = -1; l <= 1; l += 2) {
-    var hl = new T.Mesh(new T.BoxGeometry(0.08, 0.18, 0.42), lightMat);
-    hl.position.set(2.12, 0.78, l * 0.62); g.add(hl);
-    var tl = new T.Mesh(new T.BoxGeometry(0.08, 0.16, 0.5), tailMat);
-    tl.position.set(-2.12, 0.8, l * 0.6); g.add(tl);
-  }
-  var glow = new T.Mesh(new T.PlaneGeometry(4.6, 2.3), new T.MeshBasicMaterial({ color: colorHex, transparent: true, opacity: 0.32, blending: T.AdditiveBlending, depthWrite: false }));
-  glow.rotation.x = -Math.PI / 2; glow.position.y = 0.05; g.add(glow);
-  return { group: g, body: body, cabin: cabin, bodyMat: bodyMat, glow: glow };
+};
+
+function extrudeCarProfile(pts, width, bth, bsz) {
+  var shape = new T.Shape();
+  shape.moveTo(pts[0][0], pts[0][1]);
+  for (var i = 1; i < pts.length; i++) shape.lineTo(pts[i][0], pts[i][1]);
+  shape.closePath();
+  var depth = Math.max(0.02, width - bth * 2);
+  var geo = new T.ExtrudeGeometry(shape, { depth: depth, bevelEnabled: bth > 0 && bsz > 0, bevelThickness: bth, bevelSize: bsz, bevelSegments: 2, curveSegments: 4, steps: 1 });
+  geo.translate(0, 0, -depth / 2);
+  geo.rotateY(-Math.PI / 2);
+  return geo;
 }
 
-function createCar(x, z, yaw, colorHex, name, mode) {
-  var m = buildCarMesh(colorHex);
+function buildCarMesh(colorHex, styleName) {
+  var spec = CAR_SPECS[styleName] || CAR_SPECS.sedan;
+  var g = new T.Group();
+  var chassis = new T.Group(); g.add(chassis);
+  var paint = new T.MeshStandardMaterial({ color: colorHex, metalness: 0.72, roughness: 0.27, envMapIntensity: 1.25 });
+  var plate = plateMat;
+
+  var body = new T.Mesh(extrudeCarProfile(spec.body, spec.width, 0.085, 0.07), paint);
+  body.castShadow = true; body.receiveShadow = true; chassis.add(body);
+
+  var ghW = spec.width - 0.05;
+  var gh = new T.Mesh(extrudeCarProfile(spec.greenhouse, ghW, 0.022, 0.022), glassMat);
+  gh.castShadow = true; chassis.add(gh);
+
+  var chain = spec.greenhouse.slice(1, spec.greenhouse.length - 1);
+  var roofPts = [];
+  roofPts.push([chain[0][0] - 0.12, chain[0][1]]);
+  roofPts.push([chain[chain.length - 1][0] + 0.1, chain[chain.length - 1][1]]);
+  for (var ci = chain.length - 1; ci >= 0; ci--) roofPts.push([chain[ci][0], chain[ci][1] + 0.055]);
+  var roof = new T.Mesh(extrudeCarProfile(roofPts, spec.width - 0.1, 0.02, 0.018), paint);
+  roof.castShadow = true; chassis.add(roof);
+
+  var px = ghW / 2 - 0.005;
+  function addPillar(za, ya, zb, yb, thick) {
+    var dz = zb - za, dy = yb - ya, len = Math.hypot(dz, dy);
+    for (var s = -1; s <= 1; s += 2) {
+      var m = new T.Mesh(new T.BoxGeometry(thick || 0.08, len, thick || 0.08), paint);
+      m.position.set(s * px, (ya + yb) / 2, (za + zb) / 2);
+      m.rotation.x = Math.atan2(dz, dy);
+      chassis.add(m);
+    }
+  }
+  var gpts = spec.greenhouse, gn = gpts.length;
+  addPillar(gpts[0][0], gpts[0][1], gpts[1][0], gpts[1][1]);
+  addPillar(gpts[gn - 2][0], gpts[gn - 2][1], gpts[gn - 1][0], gpts[gn - 1][1]);
+  if (spec.bPillarZ !== undefined) {
+    var bz = spec.bPillarZ;
+    var roofY = spec.beltY + 0.36;
+    for (var bi = 1; bi < gn - 1; bi++) {
+      if (gpts[bi][0] <= bz && gpts[bi + 1][0] >= bz) {
+        roofY = gpts[bi][1] + (gpts[bi + 1][1] - gpts[bi][1]) * ((bz - gpts[bi][0]) / Math.max(0.001, gpts[bi + 1][0] - gpts[bi][0]));
+        break;
+      }
+    }
+    addPillar(bz, spec.beltY, bz, roofY, 0.064);
+  }
+
+  var wheels = [];
+  function addWheel(side, z, front) {
+    var pivot = new T.Group();
+    pivot.position.set(side * (spec.width / 2 - 0.04), 0.37, z);
+    g.add(pivot);
+    var spin = new T.Group(); pivot.add(spin);
+    var tire = new T.Mesh(tireGeo, tireMat); tire.castShadow = true; spin.add(tire);
+    var rim = new T.Mesh(rimGeo, rimMat); spin.add(rim);
+    var hub = new T.Mesh(hubGeo, chromeMat); spin.add(hub);
+    for (var k = 0; k < 5; k++) { var sp = new T.Mesh(spokeGeo, rimMat); sp.rotation.x = k * Math.PI * 0.4; spin.add(sp); }
+    wheels.push({ pivot: pivot, spin: spin, front: front });
+  }
+  addWheel(-1, spec.axF, true); addWheel(1, spec.axF, true);
+  addWheel(-1, -spec.axR, false); addWheel(1, -spec.axR, false);
+
+  var half = spec.width / 2;
+  var under = new T.Mesh(new T.BoxGeometry(spec.width - 0.3, 0.14, spec.frontZ - spec.rearZ - 0.75), carTrimMat);
+  under.position.set(0, 0.28, (spec.frontZ + spec.rearZ) / 2); chassis.add(under);
+  for (var sd = -1; sd <= 1; sd += 2) {
+    var skirt = new T.Mesh(new T.BoxGeometry(0.06, 0.1, spec.axF + spec.axR - 0.7), carTrimMat);
+    skirt.position.set(sd * (half + 0.005), 0.3, (spec.axF - spec.axR) / 2 - 0.02); chassis.add(skirt);
+  }
+  var splitter = new T.Mesh(new T.BoxGeometry(spec.width - 0.22, 0.07, 0.22), carTrimMat);
+  splitter.position.set(0, 0.26, spec.frontZ - 0.02); chassis.add(splitter);
+  var diffuser = new T.Mesh(new T.BoxGeometry(spec.width - 0.3, 0.1, 0.16), carTrimMat);
+  diffuser.position.set(0, 0.27, spec.rearZ + 0.02); chassis.add(diffuser);
+
+  var grille = new T.Mesh(new T.BoxGeometry(spec.width * 0.5, 0.16, 0.06), carTrimMat);
+  grille.position.set(0, spec.headY - 0.2, spec.frontZ - 0.01); chassis.add(grille);
+  for (var gi = -1; gi <= 1; gi++) {
+    var gs = new T.Mesh(new T.BoxGeometry(spec.width * 0.46, 0.018, 0.07), chromeMat);
+    gs.position.set(0, spec.headY - 0.2 + gi * 0.045, spec.frontZ - 0.005); chassis.add(gs);
+  }
+
+  var headMat = headLampMat.clone();
+  var headGlows = [];
+  for (var l = -1; l <= 1; l += 2) {
+    var hl = new T.Mesh(new T.BoxGeometry(0.34, 0.085, 0.06), headMat);
+    hl.position.set(l * half * 0.56, spec.headY, spec.frontZ + 0.015);
+    chassis.add(hl);
+    var hg = new T.Sprite(new T.SpriteMaterial({ map: glowTex, color: 0xfff2d2, transparent: true, opacity: 0.7, blending: T.AdditiveBlending, depthWrite: false }));
+    hg.scale.set(1.15, 0.55, 1);
+    hg.position.set(l * half * 0.56, spec.headY, spec.frontZ + 0.12);
+    chassis.add(hg); headGlows.push(hg);
+  }
+  var tailMat = new T.MeshStandardMaterial({ color: 0x35000c, emissive: 0xff1f4d, emissiveIntensity: 1.5, roughness: 0.25 });
+  var tailGlows = [];
+  var tl1 = new T.Mesh(new T.BoxGeometry(spec.width * 0.44, 0.07, 0.055), tailMat);
+  tl1.position.set(0, spec.tailY, spec.rearZ - 0.01); chassis.add(tl1);
+  for (var t2 = -1; t2 <= 1; t2 += 2) {
+    var tg = new T.Sprite(new T.SpriteMaterial({ map: glowTex, color: 0xff2d55, transparent: true, opacity: 0.55, blending: T.AdditiveBlending, depthWrite: false }));
+    tg.scale.set(1.0, 0.5, 1);
+    tg.position.set(t2 * half * 0.55, spec.tailY, spec.rearZ - 0.1);
+    chassis.add(tg); tailGlows.push(tg);
+  }
+
+  for (var mi = -1; mi <= 1; mi += 2) {
+    var mir = new T.Mesh(new T.BoxGeometry(0.15, 0.085, 0.075), paint);
+    mir.position.set(mi * (half + 0.085), spec.beltY + 0.07, spec.axF - 0.42);
+    chassis.add(mir);
+    var stalk = new T.Mesh(new T.BoxGeometry(0.09, 0.035, 0.05), carTrimMat);
+    stalk.position.set(mi * (half + 0.02), spec.beltY + 0.05, spec.axF - 0.42);
+    chassis.add(stalk);
+  }
+  for (var di = -1; di <= 1; di += 2) {
+    var dh = new T.Mesh(new T.BoxGeometry(0.025, 0.03, 0.18), chromeMat);
+    dh.position.set(di * (half + 0.012), spec.beltY - 0.14, -0.25);
+    chassis.add(dh);
+  }
+  for (var ei = -1; ei <= 1; ei += 2) {
+    var ex = new T.Mesh(new T.CylinderGeometry(0.045, 0.05, 0.2, 10), chromeMat);
+    ex.rotation.x = Math.PI / 2;
+    ex.position.set(ei * 0.36, 0.265, spec.rearZ - 0.02);
+    chassis.add(ex);
+  }
+  var plR = new T.Mesh(new T.BoxGeometry(0.44, 0.11, 0.02), plate);
+  plR.position.set(0, spec.beltY - 0.34, spec.rearZ - 0.05); chassis.add(plR);
+  var plF = new T.Mesh(new T.BoxGeometry(0.44, 0.11, 0.02), plate);
+  plF.position.set(0, 0.42, spec.frontZ + 0.03); chassis.add(plF);
+
+  if (spec.spoiler) {
+    var wing = new T.Mesh(new T.BoxGeometry(spec.width - 0.34, 0.045, 0.24), paint);
+    wing.position.set(0, spec.beltY + 0.22, spec.rearZ + 0.1);
+    wing.rotation.x = 0.12; chassis.add(wing);
+    for (var wi = -1; wi <= 1; wi += 2) {
+      var strut = new T.Mesh(new T.BoxGeometry(0.055, 0.22, 0.1), carTrimMat);
+      strut.position.set(wi * 0.6, spec.beltY + 0.11, spec.rearZ + 0.12);
+      chassis.add(strut);
+    }
+  }
+
+  var glow = new T.Mesh(new T.PlaneGeometry(spec.frontZ - spec.rearZ + 0.7, spec.width + 0.55), new T.MeshBasicMaterial({ color: colorHex, transparent: true, opacity: 0.2, blending: T.AdditiveBlending, depthWrite: false }));
+  glow.rotation.x = -Math.PI / 2; glow.position.y = 0.045; g.add(glow);
+
+  chassis.traverse(function (o) { if (o.isMesh) o.castShadow = true; });
+  return { group: g, chassis: chassis, body: body, cabin: gh, bodyMat: paint, glow: glow, wheels: wheels, headMat: headMat, tailMat: tailMat, headGlows: headGlows, tailGlows: tailGlows, spec: spec };
+}
+
+function createCar(x, z, yaw, colorHex, name, mode, style) {
+  var styles = ['coupe', 'sedan', 'van', 'sedan', 'coupe', 'sedan'];
+  var styleName = style || styles[Math.floor(Math.random() * styles.length)];
+  var m = buildCarMesh(colorHex, styleName);
   var c = {
-    group: m.group, body: m.body, bodyMat: m.bodyMat, glow: m.glow,
-    name: name, color: colorHex, x: x, z: z, yaw: yaw, speed: 0,
+    group: m.group, chassis: m.chassis, body: m.body, bodyMat: m.bodyMat, glow: m.glow,
+    wheels: m.wheels, headMat: m.headMat, tailMat: m.tailMat, headGlows: m.headGlows, tailGlows: m.tailGlows, spec: m.spec,
+    name: name, color: colorHex, styleName: styleName, x: x, z: z, yaw: yaw, speed: 0, vx: 0, vz: 0,
+    steer: 0, wheelRot: 0, roll: 0, pitch: 0, slip: 0, braking: false,
     health: 100, mode: mode || 'parked', ai: null, hitCd: 0
   };
   var ent = { kind: 'car', ref: c };
@@ -496,7 +938,7 @@ function createCar(x, z, yaw, colorHex, name, mode) {
 }
 
 /* 初始车辆：任务车 + 停放车 + 车流 */
-var missionCar = createCar(22, 9, 0, 0xffe14a, '霓虹 GT', 'parked');
+var missionCar = createCar(22, 9, 0, 0xffe14a, '霓虹 GT', 'parked', 'coupe');
 missionCar.health = 9999;
 for (var pc = 0; pc < 14; pc++) {
   var prx, prz, pyaw;
@@ -621,20 +1063,65 @@ function spawnPed() {
   shootables.push(h.group);
 }
 for (var pi = 0; pi < 16; pi++) spawnPed();
-function killPed(p, byCar) {
+function updateRagdollBody(b, grp, dt) {
+  if (b.landed) {
+    var target = b.fallSide * Math.PI / 2;
+    b.fallRot = lerp(b.fallRot, target, 1 - Math.exp(-10 * dt));
+    grp.rotation.x = b.fallRot; grp.rotation.z = 0;
+    grp.position.y = GROUND_Y + 0.16;
+    return;
+  }
+  b.fallVy -= 19 * dt;
+  var nx = grp.position.x + b.fallVx * dt, nz = grp.position.z + b.fallVz * dt;
+  var res = resolveCircle(nx, nz, 0.5);
+  if (b.pos) { b.pos.x = res.x; b.pos.z = res.z; }
+  grp.position.x = res.x; grp.position.z = res.z;
+  var ny = grp.position.y + b.fallVy * dt;
+  b.fallRot += dt * 6.2 * b.fallSide;
+  if (ny <= GROUND_Y + 0.16 && b.fallVy < 0) {
+    grp.position.y = GROUND_Y + 0.16;
+    b.fallVx *= 0.35; b.fallVz *= 0.35;
+    if (Math.hypot(b.fallVx, b.fallVz) < 1.5) b.landed = true;
+  } else grp.position.y = ny;
+  grp.rotation.x = b.fallRot;
+  grp.rotation.z = 0;
+  var h = b.human;
+  if (h) {
+    var tt = performance.now() * 0.02;
+    h.armL.rotation.x = -1.1 + Math.sin(tt) * 0.45;
+    h.armR.rotation.x = -0.7 + Math.cos(tt) * 0.45;
+    h.legL.rotation.x = 0.55 + Math.sin(tt * 0.7) * 0.2;
+    h.legR.rotation.x = -0.45;
+    h.kneeL.rotation.x = 0.65; h.kneeR.rotation.x = 0.4;
+  }
+}
+function killPed(p, byCar, vx, vz) {
   if (p.dead) return;
   p.dead = true; p.deadT = 0;
-  p.group.rotation.z = Math.PI / 2;
-  p.group.position.y = GROUND_Y + 0.35;
+  var px0 = player.inCar ? player.inCar.x : player.pos.x;
+  var pz0 = player.inCar ? player.inCar.z : player.pos.z;
+  var dx = p.pos.x - px0, dz = p.pos.z - pz0;
+  var dl = Math.hypot(dx, dz) || 1;
+  var hvx = vx !== undefined ? vx * 0.8 : dx / dl * 5.0;
+  var hvz = vz !== undefined ? vz * 0.8 : dz / dl * 5.0;
+  p.fallVx = hvx; p.fallVz = hvz; p.fallVy = 3.4;
+  p.fallRot = 0; p.fallSide = (Math.random() < 0.5 ? -1 : 1); p.landed = false;
+  if (p.human) {
+    p.human.armR.userData.aim = false;
+    p.human.armL.rotation.x = -0.6; p.human.armR.rotation.x = 0.4;
+    p.human.elbowL.rotation.x = 0.8; p.human.elbowR.rotation.x = 0.6;
+  }
   var idx = shootables.indexOf(p.group); if (idx >= 0) shootables.splice(idx, 1);
   addWanted(byCar ? 1 : 2, true);
   toast(byCar ? '撞倒行人！通缉上升' : '民众目击凶案！通缉上升', 1500);
 }
+
 function updatePeds(dt, playing) {
   for (var i = peds.length - 1; i >= 0; i--) {
     var p = peds[i];
     if (p.dead) {
       p.deadT += dt;
+      if (p.fallVx !== undefined) updateRagdollBody(p, p.group, dt);
       if (p.deadT > 6) {
         scene.remove(p.group);
         var idx = shootables.indexOf(p.group); if (idx >= 0) shootables.splice(idx, 1);
@@ -670,9 +1157,9 @@ function updatePeds(dt, playing) {
     p.group.rotation.y = p.yaw;
     animHuman(p.human, moving, dt, 7);
     // 被车撞
-    if (playing && player.inCar && Math.abs(player.inCar.speed) > 4.5) {
+    if (playing && player.inCar && Math.hypot(player.inCar.vx || 0, player.inCar.vz || 0) > 4.5) {
       var dx = p.pos.x - player.inCar.x, dz = p.pos.z - player.inCar.z;
-      if (dx * dx + dz * dz < 3.2) killPed(p, true);
+      if (dx * dx + dz * dz < 3.2) killPed(p, true, (player.inCar.vx || 0) * 0.8, (player.inCar.vz || 0) * 0.8);
     }
   }
   if (playing && peds.length < 15) {
@@ -687,7 +1174,7 @@ var enemies = [];
 var copSpawnCd = 0;
 function spawnThug(x, z, missionThug) {
   var res = resolveCircle(x, z, 0.6);
-  var h = makeHuman({ top: 0xff3b5c, pants: 0x14101a, skin: 0xc99870, visor: 0xff2d95 });
+  var h = makeHuman({ top: 0xff3b5c, pants: 0x14101a, skin: 0xc99870, visor: 0xff2d95, gun: true, hair: 0x101018 });
   h.group.position.set(res.x, GROUND_Y, res.z);
   scene.add(h.group);
   var e = {
@@ -708,7 +1195,7 @@ function spawnCop() {
   var a = rand(0, TAU), d = rand(32, 50);
   var x = px + Math.sin(a) * d, z = pz + Math.cos(a) * d;
   var res = resolveCircle(x, z, 0.6);
-  var h = makeHuman({ top: 0x2f6bff, pants: 0x0c1424, skin: 0xd8a37c, visor: 0xbfe8ff });
+  var h = makeHuman({ top: 0x2f6bff, pants: 0x0c1424, skin: 0xd8a37c, visor: 0xbfe8ff, gun: true, hair: 0x0c1226 });
   h.group.position.set(res.x, GROUND_Y, res.z);
   scene.add(h.group);
   var e = {
@@ -749,8 +1236,11 @@ function damageEnemy(e, dmg) {
 function killEnemy(e) {
   if (e.dead) return;
   e.dead = true; e.deadT = 0;
-  e.group.rotation.z = Math.PI / 2;
-  e.group.position.y = GROUND_Y + 0.35;
+  var ppx = player.inCar ? player.inCar.x : player.pos.x, ppz = player.inCar ? player.inCar.z : player.pos.z;
+  var ddx = e.pos.x - ppx, ddz = e.pos.z - ppz, ddl = Math.hypot(ddx, ddz) || 1;
+  e.fallVx = ddx / ddl * 4.2; e.fallVz = ddz / ddl * 4.2; e.fallVy = 3.2;
+  e.fallRot = 0; e.fallSide = (Math.random() < 0.5 ? -1 : 1); e.landed = false;
+  if (e.human) { e.human.armR.userData.aim = false; e.human.armL.rotation.x = -0.5; e.human.armR.rotation.x = 0.5; e.human.elbowL.rotation.x = 0.7; e.human.elbowR.rotation.x = 0.6; }
   var idx = shootables.indexOf(e.group); if (idx >= 0) shootables.splice(idx, 1);
   if (e.kind === 'cop') addWanted(1, true);
   if (Math.random() < 0.5) spawnDropPickup('cash', e.pos.x, e.pos.z);
@@ -777,6 +1267,7 @@ function updateEnemies(dt, playing) {
     var e = enemies[i];
     if (e.dead) {
       e.deadT += dt;
+      if (e.fallVx !== undefined) updateRagdollBody(e, e.group, dt);
       if (e.deadT > 5) removeEnemyNow(e);
       continue;
     }
@@ -825,12 +1316,20 @@ function updateEnemies(dt, playing) {
       }
       e.human.armR.userData.aim = false;
     }
-    e.group.position.set(e.pos.x, GROUND_Y, e.pos.z);
-    e.group.rotation.y = e.yaw;
-    if (e.human.armR.userData.aim) { if (moving) { e.human.phase += dt * 11; var s2 = Math.sin(e.human.phase) * 0.5; e.human.legL.rotation.x = s2; e.human.legR.rotation.x = -s2; } }
-    else animHuman(e.human, moving, dt, 10);
+    if (!e.dead) { e.group.position.set(e.pos.x, GROUND_Y, e.pos.z); e.group.rotation.y = e.yaw; e.group.rotation.x = 0; e.group.rotation.z = 0; }
+    if (e.human.armR.userData.aim) {
+      if (moving) {
+        e.human.phase += dt * 11;
+        var s2 = Math.sin(e.human.phase) * 0.55;
+        e.human.legL.rotation.x = s2; e.human.legR.rotation.x = -s2;
+        e.human.kneeL.rotation.x = Math.max(0, -s2) * 1.0; e.human.kneeR.rotation.x = Math.max(0, s2) * 1.0;
+      } else {
+        e.human.legL.rotation.x *= 0.85; e.human.legR.rotation.x *= 0.85;
+        e.human.kneeL.rotation.x *= 0.85; e.human.kneeR.rotation.x *= 0.85;
+      }
+    } else animHuman(e.human, moving, dt, 10);
     // 被玩家车撞
-    if (playing && player.inCar && Math.abs(player.inCar.speed) > 4) {
+    if (playing && player.inCar && Math.hypot(player.inCar.vx || 0, player.inCar.vz || 0) > 4) {
       var ddx = e.pos.x - player.inCar.x, ddz = e.pos.z - player.inCar.z;
       if (ddx * ddx + ddz * ddz < 3.4) {
         damageEnemy(e, Math.abs(player.inCar.speed) * 3.2);
@@ -923,7 +1422,7 @@ var allDone = false, missionIndex = 0, missionGap = 0.8, curMission = null;
 var markerOn = false, markerPos = { x: 0, z: 0 }, markerGroup = null, markerMats = [];
 var rockets = [], explosions = [];
 var tracers = [], hitmarkerT = 0;
-var quality = 'high';
+var quality = 'high', autoQuality = true, lowFpsCount = 0, qualityApplied = false;
 
 /* HUD 缓存 */
 var ui = {};
@@ -1378,6 +1877,7 @@ function tryFire() {
     dir.normalize();
     raycaster.set(origin, dir);
     raycaster.far = w.range;
+    raycaster.camera = camera;
     var hits = raycaster.intersectObjects(shootables, true);
     var end = new T.Vector3(origin.x + dir.x * w.range, origin.y + dir.y * w.range, origin.z + dir.z * w.range);
     if (hits.length > 0) {
@@ -1563,7 +2063,7 @@ function nearestCar(radius) {
 function enterCar(c) {
   if (!c || c.mode === 'wreck') return;
   player.inCar = c;
-  c.mode = 'player'; c.speed = 0;
+  c.mode = 'player'; c.speed = 0; c.vx = 0; c.vz = 0; c.steer = 0; c.roll = 0; c.pitch = 0; c.slip = 0; c.hitCd = 0;
   playerObj.group.visible = false;
   player.vx = player.vz = 0;
   input.joy.x = 0; input.joy.y = 0; input.firing = false;
@@ -1575,7 +2075,8 @@ function enterCar(c) {
 function exitCar() {
   var c = player.inCar;
   if (!c) return;
-  c.mode = 'parked'; c.speed = 0;
+  c.mode = 'parked'; c.speed = 0; c.vx = 0; c.vz = 0; c.steer = 0; c.roll = 0; c.pitch = 0; c.braking = false; c.brakeSmoke = false;
+  if (headLight) headLight.visible = false;
   var fx = Math.sin(c.yaw), fz = Math.cos(c.yaw);
   var lx = -Math.cos(c.yaw), lz = Math.sin(c.yaw);
   var cands = [
@@ -1622,9 +2123,17 @@ function wreckCar(c) {
   if (wasPlayer) { exitCar(); damagePlayer(45); }
   c.mode = 'wreck'; c.speed = 0;
   if (c.ai) c.ai = null;
-  c.bodyMat.color.setHex(0x1a1a1e);
+  c.bodyMat.color.setHex(0x141418);
+  c.bodyMat.metalness = 0.15; c.bodyMat.roughness = 0.85;
+  if ('clearcoat' in c.bodyMat) c.bodyMat.clearcoat = 0;
   c.bodyMat.emissive = new T.Color(0x000000);
-  c.glow.material.opacity = 0.06;
+  c.glow.material.opacity = 0.04;
+  if (c.headMat) { c.headMat.emissiveIntensity = 0; c.headMat.color.setHex(0x262626); }
+  if (c.tailMat) { c.tailMat.emissiveIntensity = 0; c.tailMat.color.setHex(0x220008); }
+  if (c.headGlows) c.headGlows.forEach(function (s) { s.visible = false; });
+  if (c.tailGlows) c.tailGlows.forEach(function (s) { s.visible = false; });
+  c.chassis.rotation.z = 0.06; c.chassis.rotation.x = -0.04;
+  c.vx = 0; c.vz = 0; c.speed = 0; c.steer = 0; c.slip = 0;
   explode(new T.Vector3(c.x, 1.2, c.z));
   var idx = shootables.indexOf(c.group); if (idx >= 0) shootables.splice(idx, 1);
   setTimeout(function () {
@@ -1653,93 +2162,272 @@ function spawnTrafficCarNear(x, z) {
   car.ai = { axis: axis, dir: dir, speed: rand(7, 11), lane: lane };
 }
 function updateCars(dt, playing) {
-  // 车流
   for (var i = 0; i < cars.length; i++) {
     var c = cars[i];
-    if (c.mode !== 'traffic') continue;
-    var spd = c.ai.speed;
-    var px = player.inCar ? player.inCar.x : player.pos.x;
-    var pz = player.inCar ? player.inCar.z : player.pos.z;
-    if (Math.hypot(px - c.x, pz - c.z) < 9) spd *= 0.1;
-    if (c.ai.axis === 'z') {
-      c.z += c.ai.dir * spd * dt;
-      if (c.z > WORLD_LIM + 8) c.z = -WORLD_LIM - 8;
-      if (c.z < -WORLD_LIM - 8) c.z = WORLD_LIM + 8;
-    } else {
-      c.x += c.ai.dir * spd * dt;
-      if (c.x > WORLD_LIM + 8) c.x = -WORLD_LIM - 8;
-      if (c.x < -WORLD_LIM - 8) c.x = WORLD_LIM + 8;
-    }
-    c.group.position.set(c.x, 0, c.z);
-    c.group.rotation.y = c.yaw;
-    // 撞到步行玩家
-    if (playing && !player.inCar) {
-      var dx = c.x - player.pos.x, dz = c.z - player.pos.z;
-      c.hitCd = Math.max(0, (c.hitCd || 0) - dt);
-      if (dx * dx + dz * dz < 3.2 && spd > 3 && c.hitCd <= 0) {
-        c.hitCd = 1.2;
-        damagePlayer(12);
+    if (c.hitCd > 0) c.hitCd -= dt;
+    if (c.mode === 'player') continue;
+    if (c.mode === 'traffic') {
+      var spd = c.ai.speed;
+      var ax = c.ai.axis === 'x' ? c.ai.dir : 0;
+      var az = c.ai.axis === 'z' ? c.ai.dir : 0;
+      var bestRoad = ROADS[0];
+      for (var ri = 1; ri < ROADS.length; ri++) {
+        if (Math.abs(ROADS[ri] - (c.ai.axis === 'z' ? c.x : c.z)) < Math.abs(bestRoad - (c.ai.axis === 'z' ? c.x : c.z))) bestRoad = ROADS[ri];
+      }
+      var laneTarget = bestRoad + (c.ai.axis === 'z' ? (c.ai.dir > 0 ? -3.6 : 3.6) : (c.ai.dir > 0 ? 3.6 : -3.6));
+      var laneErr = c.ai.axis === 'z' ? (laneTarget - c.x) : (laneTarget - c.z);
+      if (c.ai.axis === 'z') c.x += clamp(laneErr, -2, 2) * Math.min(1, 2.5 * dt);
+      else c.z += clamp(laneErr, -2, 2) * Math.min(1, 2.5 * dt);
+      var px = player.inCar ? player.inCar.x : player.pos.x;
+      var pz = player.inCar ? player.inCar.z : player.pos.z;
+      var ddx = px - c.x, ddz = pz - c.z;
+      var ahead = ddx * ax + ddz * az;
+      var side = Math.abs(ddx * az - ddz * ax);
+      var tgt = spd;
+      if (ahead > 0 && ahead < 11 && side < 2.2) {
+        tgt = Math.min(tgt, Math.max(0, (ahead - 5) * 1.6));
+        if (ahead < 6.2 && side < 1.8 && playing && !player.inCar) damagePlayer(12 * dt);
+      }
+      if (playing) {
+        for (var j = 0; j < cars.length; j++) {
+          if (j === i) continue;
+          var o = cars[j]; if (o.mode === 'wreck' || o.mode === 'player') continue;
+          var odx = o.x - c.x, odz = o.z - c.z;
+          var oa = odx * ax + odz * az;
+          var os = Math.abs(odx * az - odz * ax);
+          if (oa > 0 && oa < 10 && os < 2.0) tgt = Math.min(tgt, Math.max(0, (oa - 6) * 1.8));
+        }
+        for (var k = 0; k < peds.length; k++) {
+          var pd = peds[k]; if (pd.dead) continue;
+          var qdx = pd.pos.x - c.x, qdz = pd.pos.z - c.z;
+          var qa = qdx * ax + qdz * az, qs = Math.abs(qdx * az - qdz * ax);
+          if (qa > 0 && qa < 8 && qs < 1.8) tgt = Math.min(tgt, Math.max(0, (qa - 4) * 2));
+        }
+      }
+      var prevSpeed = c.speed;
+      c.speed += clamp(tgt - c.speed, -14 * dt, 5.5 * dt);
+      c.braking = c.speed < prevSpeed - 0.001;
+      c.x += ax * c.speed * dt; c.z += az * c.speed * dt;
+      if (c.x > 196 || c.x < -196 || c.z > 196 || c.z < -196) {
+        var raxis = srand() < 0.5 ? 'x' : 'z';
+        var road2 = ROADS[1 + Math.floor(srand() * 6)];
+        var dir2 = c.ai.dir;
+        if (raxis === 'z') { c.x = road2 + (dir2 > 0 ? -3.6 : 3.6); c.z = dir2 > 0 ? -196 : 196; c.yaw = dir2 > 0 ? 0 : Math.PI; }
+        else { c.z = road2 + (dir2 > 0 ? 3.6 : -3.6); c.x = dir2 > 0 ? -196 : 196; c.yaw = dir2 > 0 ? Math.PI / 2 : -Math.PI / 2; }
+        c.ai.axis = raxis; c.speed = c.ai.speed;
       }
     }
+    if (c.mode === 'parked' && (Math.abs(c.vx || 0) > 0.02 || Math.abs(c.vz || 0) > 0.02)) {
+      c.x += c.vx * dt; c.z += c.vz * dt;
+      var dec = Math.exp(-2.8 * dt); c.vx *= dec; c.vz *= dec;
+      if (Math.hypot(c.vx, c.vz) < 0.05) { c.vx = 0; c.vz = 0; }
+      if (Math.abs(c.x) > 195) { c.x = clamp(c.x, -195, 195); c.vx *= -0.3; }
+      if (Math.abs(c.z) > 195) { c.z = clamp(c.z, -195, 195); c.vz *= -0.3; }
+      for (var bi2 = 0; bi2 < 3; bi2++) {
+        var wp = resolveCircle(c.x + Math.sin(c.yaw) * (bi2 - 1) * 1.4, c.z + Math.cos(c.yaw) * (bi2 - 1) * 1.4, 0.7);
+        if (wp.x !== c.x || wp.z !== c.z) { }
+      }
+    }
+    updateCarVisual(c, dt, performance.now() * 0.001);
   }
-  // 速度表 / 车体状态
-  if (player.inCar) {
-    var pc = player.inCar;
-    pc.group.position.set(pc.x, 0, pc.z);
-    pc.group.rotation.y = pc.yaw;
+}
+function updateCarVisual(c, dt, nowS) {
+  if (c.mode !== 'wreck') { c.group.position.set(c.x, 0, c.z); c.group.rotation.y = c.yaw; }
+  var roll = c.roll || 0, pitch = c.pitch || 0;
+  c.chassis.rotation.z = lerp(c.chassis.rotation.z, roll, 1 - Math.exp(-9 * dt));
+  c.chassis.rotation.x = lerp(c.chassis.rotation.x, pitch, 1 - Math.exp(-9 * dt));
+  c.chassis.position.y = lerp(c.chassis.position.y || 0, 0.012 + Math.abs(c.roll || 0) * 0.02, 1 - Math.exp(-9 * dt));
+  if (c.mode !== 'wreck') {
+    var spin = (c.speed || 0) * dt / 0.37;
+    c.wheelRot += spin;
+    for (var i = 0; i < c.wheels.length; i++) {
+      var w = c.wheels[i];
+      w.spin.rotation.x = c.wheelRot;
+      if (w.front) w.pivot.rotation.y = (c.steer || 0) * 0.55;
+    }
   }
+  if (c.tailMat) c.tailMat.emissiveIntensity = c.braking ? 3.4 + Math.sin(nowS * 20) * 0.5 : (c.mode === 'player' ? 1.8 : 1.45);
+  if (c.headMat) c.headMat.emissiveIntensity = c.mode === 'wreck' ? 0 : 2.6;
+  if (c.mode === 'player') {
+    spawnCarSmoke(c, nowS, dt);
+  } else if (c.mode === 'wreck') {
+    c.smokeT = (c.smokeT || 0) - dt;
+    if (c.smokeT <= 0) {
+      c.smokeT = 0.14;
+      spawnSmoke(c.x + rand(-0.5, 0.5), 1.0, c.z + rand(-0.5, 0.5), 2.2);
+    }
+  }
+  if (c.glow && c.glow.material && c.mode === 'player') {
+    c.glow.material.opacity = 0.2 + Math.sin(nowS * 2.2 + c.x * 0.1) * 0.05;
+  }
+}
+function spawnCarSmoke(c, nowS, dt) {
+  var speed = Math.hypot(c.vx || 0, c.vz || 0);
+  var drift = Math.abs(c.slip || 0);
+  if (speed < 3 && !(c.brakeSmoke)) return;
+  var rate = drift > 0.35 ? 0.03 : (c.brakeSmoke ? 0.05 : 0.12);
+  c.smokeAcc = (c.smokeAcc || 0) + dt;
+  if (c.smokeAcc < rate) return;
+  c.smokeAcc = 0;
+  var fx = Math.sin(c.yaw), fz = Math.cos(c.yaw);
+  var lx = Math.cos(c.yaw), lz = -Math.sin(c.yaw);
+  for (var s = -1; s <= 1; s += 2) {
+    var wx = c.x - fx * 1.4 + lx * s * 0.9, wz = c.z - fz * 1.4 + lz * s * 0.9;
+    if (drift > 0.35 || c.brakeSmoke) spawnSmoke(wx, 0.35, wz, 1.6);
+    else FX.emit(wx, 0.3, wz, rand(-0.5, 0.5), rand(0.2, 0.7), rand(-0.5, 0.5), 0.35, 0.35, 1.2, 0.12, 0x9aa6bd, false, -0.1, 2);
+  }
+}
+function carHitTest(c, x, z) {
+  var dx = x - c.x, dz = z - c.z;
+  var cs = Math.cos(c.yaw), sn = Math.sin(c.yaw);
+  var lx = cs * dx - sn * dz;
+  var lz = sn * dx + cs * dz;
+  var halfW = ((c.spec && c.spec.width) || 1.86) / 2 + 0.22;
+  var front = ((c.spec && c.spec.frontZ) || 2.3) + 0.1;
+  var rear = ((c.spec && c.spec.rearZ) || -2.3) - 0.1;
+  return Math.abs(lx) < halfW && lz < front && lz > rear;
 }
 function updateDriving(dt) {
   var c = player.inCar;
   if (!c) return;
-  var throttle = clamp(input.moveY, -1, 1);
   var steer = clamp(input.moveX, -1, 1);
-  if (throttle > 0.05) c.speed += 17 * throttle * dt;
-  else if (throttle < -0.05) {
-    if (c.speed > 0.4) c.speed -= 36 * dt;
-    else c.speed -= 10 * dt;
-  } else c.speed *= Math.max(0, 1 - 1.3 * dt);
-  if (input.handbrake) c.speed *= Math.max(0, 1 - 3.2 * dt);
-  c.speed = clamp(c.speed, -11, 32);
-  c.speed *= Math.max(0, 1 - 0.16 * dt);
-  var steerK = steer * 2.2 * dt * clamp(Math.abs(c.speed) / 9, 0, 1);
-  if (c.speed < 0) steerK = -steerK;
-  c.yaw -= steerK;
+  var throttle = clamp(input.moveY, -1, 1);
+  c.steer = lerp(c.steer || 0, steer, clamp(8 * dt, 0, 1));
   var fx = Math.sin(c.yaw), fz = Math.cos(c.yaw);
-  var nx = c.x + fx * c.speed * dt;
-  var nz = c.z + fz * c.speed * dt;
-  var blocked = circleBlocked(nx + fx * 1.35, nz + fz * 1.35, 1.05) || circleBlocked(nx - fx * 1.35, nz - fz * 1.35, 1.05);
-  if (Math.abs(nx) > WORLD_LIM - 1.5 || Math.abs(nz) > WORLD_LIM - 1.5) blocked = true;
-  if (blocked) {
-    var impact = Math.abs(c.speed);
-    if (impact > 5) {
-      damageCar(c, impact * 0.9);
-      shakeT = Math.max(shakeT, Math.min(0.35, impact * 0.012));
-      sfxNoise(0.12, Math.min(0.35, impact * 0.012), 500);
+  var lx = Math.cos(c.yaw), lz = -Math.sin(c.yaw);
+  var speedF = c.vx * fx + c.vz * fz;
+  var speedL = c.vx * lx + c.vz * lz;
+  var MAXF = 36;
+  if (throttle > 0.05) {
+    if (speedF < MAXF) { c.vx += fx * 19 * throttle * dt; c.vz += fz * 19 * throttle * dt; }
+  } else if (throttle < -0.05) {
+    if (speedF > 0.5) { c.vx -= fx * 34 * (-throttle) * dt; c.vz -= fz * 34 * (-throttle) * dt; }
+    else if (speedF > -13) { c.vx += fx * 12 * throttle * dt; c.vz += fz * 12 * throttle * dt; }
+  }
+  var braking = (throttle < -0.05 && speedF > 0.5);
+  var dragK = throttle > 0.05 ? 0.16 : (braking ? 0.3 : (throttle < -0.05 ? 0.2 : 0.6));
+  var drag = Math.exp(-dragK * dt);
+  c.vx *= drag; c.vz *= drag;
+  // 横向抓地 / 手刹漂移
+  var brakeSmokeOn = false;
+  if (input.handbrake) {
+    c.vx -= lx * speedL * Math.min(1, 1.0 * dt);
+    c.vz -= lz * speedL * Math.min(1, 1.0 * dt);
+    if (Math.abs(speedF) > 6) {
+      c.yaw += c.steer * (speedF < 0 ? -1 : 1) * 2.6 * dt * clamp(Math.abs(speedF) / 10, 0, 1);
+      brakeSmokeOn = true;
     }
-    c.speed = -c.speed * 0.22;
   } else {
-    c.x = nx; c.z = nz;
+    var grip = 6.5;
+    c.vx -= lx * speedL * Math.min(1, grip * dt);
+    c.vz -= lz * speedL * Math.min(1, grip * dt);
   }
-  // 撞人 / 撞敌人
-  var abss = Math.abs(c.speed);
-  if (abss > 4) {
-    for (var p = 0; p < peds.length; p++) {
-      var pd = peds[p];
-      if (pd.dead) continue;
-      var ddx = pd.pos.x - c.x, ddz = pd.pos.z - c.z;
-      if (ddx * ddx + ddz * ddz < 3.4) { killPed(pd, true); c.speed *= 0.86; }
+  // 转向（自行车模型）
+  var speedNow = c.vx * fx + c.vz * fz;
+  var turnRate = c.steer * clamp(Math.abs(speedNow) / 5, 0, 1) * (2.75 - clamp(Math.abs(speedNow) / MAXF * 1.1, 0, 0.9)) * (speedNow < 0 ? -1 : 1);
+  c.yaw += turnRate * dt;
+  var sp = Math.hypot(c.vx, c.vz);
+  if (sp > MAXF) { c.vx *= MAXF / sp; c.vz *= MAXF / sp; }
+  var sp2 = Math.hypot(c.vx, c.vz);
+  c.slip = sp2 > 2 ? Math.asin(clamp(speedL / sp2, -1, 1)) : 0;
+  c.brakeSmoke = brakeSmokeOn;
+  // 车体多点碰撞
+  var fx2 = Math.sin(c.yaw), fz2 = Math.cos(c.yaw);
+  var lx2 = Math.cos(c.yaw), lz2 = -Math.sin(c.yaw);
+  var hit = null;
+  var probes = [[0, 2.3], [0, -2.3], [0.92, 0], [-0.92, 0], [0.7, 1.6], [-0.7, 1.6], [0.7, -1.6], [-0.7, -1.6]];
+  for (var pi = 0; pi < probes.length && !hit; pi++) {
+    var wx = c.x + fx2 * probes[pi][1] + lx2 * probes[pi][0];
+    var wz = c.z + fz2 * probes[pi][1] + lz2 * probes[pi][0];
+    var res = resolveCircle(wx, wz, 0.5);
+    if (res.x !== wx || res.z !== wz) hit = { x: res.x - wx, z: res.z - wz };
+  }
+  if (hit) {
+    var hl = Math.hypot(hit.x, hit.z) || 1;
+    var nx = hit.x / hl, nz = hit.z / hl;
+    var vn = c.vx * nx + c.vz * nz;
+    var impact = Math.max(0, -vn);
+    c.x += nx * Math.min(0.8, hl);
+    c.z += nz * Math.min(0.8, hl);
+    if (vn < 0) {
+      c.vx -= nx * vn * 1.35; c.vz -= nz * vn * 1.35;
+      c.vx *= 0.86; c.vz *= 0.86;
     }
-    for (var e = 0; e < enemies.length; e++) {
-      var en = enemies[e];
-      if (en.dead) continue;
-      var edx = en.pos.x - c.x, edz = en.pos.z - c.z;
-      if (edx * edx + edz * edz < 3.6) { damageEnemy(en, abss * 3.0); c.speed *= 0.9; }
+    if (impact > 6) {
+      damageCar(c, impact * 1.3);
+      spawnSparks(c.x + fx2 * 2.2, 0.7, c.z + fz2 * 2.2, 8);
+      sfxCrash();
+      shakeT = Math.max(shakeT, Math.min(0.35, impact * 0.014));
     }
   }
-  c.group.position.set(c.x, 0, c.z);
-  c.group.rotation.y = c.yaw;
-  // 通缉状态下警车？无
+  if (Math.abs(c.x) > 195) { c.x = clamp(c.x, -195, 195); c.vx *= -0.3; }
+  if (Math.abs(c.z) > 195) { c.z = clamp(c.z, -195, 195); c.vz *= -0.3; }
+  // 车辆互撞
+  if (!c.hitCd) c.hitCd = 0;
+  if (c.hitCd > 0) c.hitCd -= dt;
+  for (var oi = 0; oi < cars.length; oi++) {
+    var o = cars[oi];
+    if (o === c || (o.hitCd || 0) > 0) continue;
+    var odx = o.x - c.x, odz = o.z - c.z;
+    if (odx * odx + odz * odz > 36) continue;
+    var other = carHitTest(o, c.x + fx2 * 2.2, c.z + fz2 * 2.2) || carHitTest(o, c.x, c.z);
+    if (other) {
+      var rel = Math.hypot(c.vx - (o.vx || 0), c.vz - (o.vz || 0));
+      o.hitCd = 0.45; c.hitCd = 0.3;
+      o.vx = (o.vx || 0) + c.vx * 0.6;
+      o.vz = (o.vz || 0) + c.vz * 0.6;
+      if (o.mode === 'traffic') o.mode = 'parked';
+      if (rel > 3) {
+        damageCar(o, rel * 0.6);
+        damageCar(c, rel * 0.3);
+        sfxCrash();
+        spawnSparks((c.x + o.x) / 2, 0.8, (c.z + o.z) / 2, 7);
+        if (rel > 12) shakeT = Math.max(shakeT, 0.3);
+      }
+      c.vx *= 0.9; c.vz *= 0.9;
+    }
+  }
+  // 行人
+  var curSpeed = Math.hypot(c.vx, c.vz);
+  for (var i = 0; i < peds.length; i++) {
+    var pd = peds[i]; if (pd.dead) continue;
+    var pdx = pd.pos.x - c.x, pdz = pd.pos.z - c.z;
+    if (pdx * pdx + pdz * pdz < 4.4 && curSpeed > 5) {
+      killPed(pd, true, c.vx * 0.9, c.vz * 0.9);
+      c.vx *= 0.94; c.vz *= 0.94;
+      spawnSparks(pd.pos.x, 1.0, pd.pos.z, 4);
+    }
+  }
+  // 敌人
+  for (var e2 = 0; e2 < enemies.length; e2++) {
+    var en = enemies[e2]; if (en.dead) continue;
+    var edx = en.pos.x - c.x, edz = en.pos.z - c.z;
+    if (edx * edx + edz * edz < 4.6 && curSpeed > 5) {
+      damageEnemy(en, curSpeed * 3.0);
+      c.vx *= 0.9; c.vz *= 0.9;
+    }
+  }
+  // 侧倾 / 俯仰 / 加速抬头
+  var fwdSpeed = c.vx * fx2 + c.vz * fz2;
+  var slipK = clamp((c.slip || 0) * Math.abs(c.slip || 0) * Math.sign(c.slip || 1) * 0.25, -0.09, 0.09);
+  var targetRoll = clamp(-c.steer * clamp(Math.abs(fwdSpeed) / MAXF, 0, 1) * 0.085, -0.1, 0.1) + slipK;
+  var targetPitch = throttle > 0.05 ? -0.03 : (braking || input.handbrake ? 0.05 : 0);
+  c.roll = lerp(c.roll || 0, targetRoll, 1 - Math.exp(-6 * dt));
+  c.pitch = lerp(c.pitch || 0, targetPitch, 1 - Math.exp(-8 * dt));
+  c.braking = braking || input.handbrake;
+  c.speed = fwdSpeed;
+  c.x += c.vx * dt; c.z += c.vz * dt;
+  updateCarVisual(c, dt, performance.now() * 0.001);
+  // 车头大灯
+  headLight.position.set(c.x + fx2 * 2.0, 0.95, c.z + fz2 * 2.0);
+  headLight.target.position.set(c.x + fx2 * 34, 0.1, c.z + fz2 * 34);
+  headLight.visible = true;
+  // HUD 与 FOV
+  var kmh = Math.round(Math.hypot(c.vx, c.vz) * 3.6);
+  if (ui['speed-num']) ui['speed-num'].textContent = kmh;
+  var targetFov = 62 + clamp(Math.hypot(c.vx, c.vz) / MAXF, 0, 1) * 8;
+  camera.fov = lerp(camera.fov, targetFov, 1 - Math.exp(-4 * dt));
+  camera.updateProjectionMatrix();
 }
 
 /* ---------------- 玩家步行 / 摄像机 ---------------- */
@@ -1773,13 +2461,8 @@ function updatePlayerOnFoot(dt) {
     player.yaw = angLerp(player.yaw, camYaw + Math.PI, 1 - Math.exp(-16 * dt));
   }
   var run = Math.hypot(player.vx, player.vz);
-  player.animT += dt * (run * 1.75 + 0.01);
-  var amp = clamp(run / 7, 0, 1) * 0.72;
-  var sw = Math.sin(player.animT) * amp;
-  playerObj.legL.rotation.x = sw; playerObj.legR.rotation.x = -sw;
-  playerObj.armL.rotation.x = -sw * 0.75;
-  if (input.aiming || input.firing) { playerObj.armR.userData.aim = true; playerObj.armR.rotation.x = -1.35; }
-  else { playerObj.armR.userData.aim = false; playerObj.armR.rotation.x = sw * 0.75; }
+  playerObj.armR.userData.aim = !!(input.aiming || input.firing);
+  animHuman(playerObj, run > 0.25, dt, input.sprint ? 11.5 : 8.6);
   playerObj.group.position.copy(player.pos);
   playerObj.group.rotation.y = player.yaw;
 }
@@ -1807,6 +2490,8 @@ function updateCamera(dt, menuMode) {
   camera.position.y = lerp(camera.position.y, py, k);
   camera.position.z = lerp(camera.position.z, pz, k);
   camera.lookAt(target.x, target.y + 0.25, target.z);
+  sun.position.set(target.x + 42, 70, target.z + 30);
+  sun.target.position.set(target.x, 0, target.z);
   if (shakeT > 0) {
     shakeT -= dt;
     camera.position.x += rand(-1, 1) * shakeT * 0.6;
@@ -1945,23 +2630,33 @@ function drawMinimap() {
 
 /* ---------------- 质量预设 / 尺寸 ---------------- */
 var QUALITY = {
-  ultra: { pr: 2, shadows: true, shadowSize: 2048, fog: 0.0018, rain: true },
-  high: { pr: 1.5, shadows: true, shadowSize: 1024, fog: 0.0024, rain: true },
-  medium: { pr: 1.15, shadows: false, shadowSize: 512, fog: 0.0031, rain: false },
-  low: { pr: 0.85, shadows: false, shadowSize: 512, fog: 0.0042, rain: false }
+  ultra: { pr: 2, shadows: true, shadowSize: 2048, fog: 0.0015, rain: true },
+  high: { pr: 1.5, shadows: true, shadowSize: 1024, fog: 0.0020, rain: true },
+  medium: { pr: 1.15, shadows: false, shadowSize: 1024, fog: 0.0023, rain: true },
+  low: { pr: 0.85, shadows: false, shadowSize: 512, fog: 0.0030, rain: false }
 };
 function loadQuality() {
   try {
     var q = localStorage.getItem('neonharbor_quality');
     if (q && QUALITY[q]) return q;
   } catch (e) {}
-  return IS_TOUCH ? 'medium' : 'ultra';
+  return IS_TOUCH ? 'high' : 'ultra';
 }
 quality = loadQuality();
+function refreshShadowMaterials() {
+  scene.traverse(function (o) {
+    if (o.isMesh && o.material) {
+      var ms = Array.isArray(o.material) ? o.material : [o.material];
+      for (var i = 0; i < ms.length; i++) ms[i].needsUpdate = true;
+    }
+  });
+}
 function applyQuality() {
   var q = QUALITY[quality] || QUALITY.high;
+  var shadowChanged = qualityApplied && renderer.shadowMap.enabled !== q.shadows;
   renderer.setPixelRatio(Math.min(q.pr, window.devicePixelRatio || 1));
   renderer.shadowMap.enabled = q.shadows;
+  if (shadowChanged) refreshShadowMaterials();
   sun.castShadow = q.shadows;
   if (sun.shadow.mapSize.width !== q.shadowSize) {
     sun.shadow.mapSize.set(q.shadowSize, q.shadowSize);
@@ -1969,6 +2664,8 @@ function applyQuality() {
   }
   scene.fog.density = q.fog;
   if (rain) rain.visible = q.rain;
+  qualityApplied = true;
+  renderer.toneMappingExposure = quality === 'low' ? 1.0 : 1.06;
   document.querySelectorAll('.qbtn').forEach(function (b) { b.classList.toggle('active', b.dataset.q === quality); });
   try { localStorage.setItem('neonharbor_quality', quality); } catch (e) {}
   onResize();
@@ -2070,7 +2767,7 @@ $('skip-btn').addEventListener('click', function () { if (state === 'paused') { 
 $('restart-btn').addEventListener('click', function () { location.reload(); });
 $('respawn-btn').addEventListener('click', function () { initAudio(); respawn(); });
 document.querySelectorAll('.qbtn').forEach(function (b) {
-  b.addEventListener('click', function () { quality = b.dataset.q; applyQuality(); });
+  b.addEventListener('click', function () { quality = b.dataset.q; autoQuality = false; applyQuality(); });
 });
 
 /* 指针锁定 */
@@ -2279,6 +2976,7 @@ function updateAmbient(dt, playing) {
   updateTracers(dt);
   updateRockets(dt);
   updateExplosions(dt);
+  FX.update(dt);
   rainT += dt;
   if (rainT > 0.03) { rainT = 0; updateRain(0.03); }
 }
@@ -2317,6 +3015,21 @@ function animate() {
     var fv = Math.round(fpsFrames * 1000 / (nowMs - fpsAcc));
     fpsFrames = 0; fpsAcc = nowMs;
     if (ui.fps) ui.fps.textContent = fv + ' FPS';
+    if (state === 'playing' && autoQuality) {
+      if (fv < 24) {
+        lowFpsCount++;
+        if (lowFpsCount >= 4) {
+          lowFpsCount = 0;
+          var qorder = ['ultra', 'high', 'medium', 'low'];
+          var qi = qorder.indexOf(quality);
+          if (qi >= 0 && qi < qorder.length - 1) {
+            quality = qorder[qi + 1];
+            applyQuality();
+            toast('帧率偏低，已自动切换画质为「' + ({ ultra: '极致', high: '高', medium: '中', low: '流畅' }[quality]) + '」', 2200);
+          }
+        }
+      } else if (fv >= 28) lowFpsCount = 0;
+    }
   }
   if (state === 'menu') {
     menuCamT += dt * 0.12;
@@ -2366,7 +3079,7 @@ window.__NH = {
   damagePlayer: damagePlayer, addWanted: addWanted, get quality() { return quality; },
   damageEnemy: damageEnemy, killEnemy: killEnemy, respawn: respawn, die: die, pauseGame: pauseGame, resumeGame: resumeGame,
   get wstates() { return wstates; }, get weapons() { return WEAPONS; }, get camYaw() { return camYaw; }, get camPitch() { return camPitch; },
-  scene: scene, camera: camera, renderer: renderer, T: T, water: water, H: { hemi: hemi, sun: sun, rim: rim, plazaLight: plazaLight, plazaLight2: plazaLight2 }
+  scene: scene, camera: camera, renderer: renderer, T: T, water: water, get playerObj() { return playerObj; }, H: { hemi: hemi, sun: sun, rim: rim, plazaLight: plazaLight }
 };
 
 })();
