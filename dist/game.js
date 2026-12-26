@@ -1412,7 +1412,8 @@ var input = {
   keys: {}, joy: { x: 0, y: 0 }, joyId: null,
   firing: false, fireEdge: false, aimMouse: false, aimTouch: false, sprintTouch: false,
   jumpEdge: false, handbrake: false, aiming: false, moveX: 0, moveY: 0,
-  lookId: null, lookX: 0, lookY: 0
+  lookId: null, lookX: 0, lookY: 0,
+  drive: { fwd: false, back: false, left: false, right: false }
 };
 var state = 'menu';
 var clock = new T.Clock();
@@ -1429,7 +1430,7 @@ var ui = {};
 ['money', 'stars', 'health-fill', 'health-num', 'armor-fill', 'armor-num', 'minimap', 'area', 'clock', 'fps',
  'mission-title', 'mission-obj', 'mission-prog', 'mission-reward', 'weapon-icon', 'weapon-name', 'ammo',
  'ammo-reserve', 'speed-num', 'car-name', 'car-health-fill', 'crosshair', 'hitmarker', 'prompt', 'toast',
- 'weapon-bar', 'btn-mute', 'btn-radio', 'btn-pause', 'btn-enter', 'btn-jump', 'btn-fire', 'btn-aim', 'btn-sprint',
+ 'weapon-bar', 'btn-mute', 'btn-radio', 'btn-pause', 'btn-fullscreen', 'btn-enter', 'btn-jump', 'btn-view', 'btn-fire', 'btn-aim', 'btn-sprint',
  'btn-reload', 'btn-switch', 'joystick', 'joystick-knob', 'menu', 'pause', 'death', 'rotate-tip', 'loading',
  'loading-text', 'hurt-vignette', 'quality-menu', 'quality-pause'].forEach(function (id) { ui[id] = $(id); });
 
@@ -2290,7 +2291,7 @@ function carHitTest(c, x, z) {
 function updateDriving(dt) {
   var c = player.inCar;
   if (!c) return;
-  var steer = clamp(input.moveX, -1, 1);
+  var steer = clamp(-input.moveX, -1, 1);
   var throttle = clamp(input.moveY, -1, 1);
   c.steer = lerp(c.steer || 0, steer, clamp(8 * dt, 0, 1));
   var fx = Math.sin(c.yaw), fz = Math.cos(c.yaw);
@@ -2469,27 +2470,66 @@ function updatePlayerOnFoot(dt) {
 function updateCamera(dt, menuMode) {
   if (menuMode) return;
   var target = tv1;
-  var dist;
+  var fp = viewMode === 2, far = viewMode === 1;
+  var direct = false, lx = 0, ly = 0, lz = 0;
   if (player.inCar) {
     var c = player.inCar;
     target.set(c.x, 1.55, c.z);
-    camYaw = angLerp(camYaw, c.yaw + Math.PI, 1 - Math.exp(-3.4 * dt));
-    camPitch = lerp(camPitch, 0.24, 1 - Math.exp(-3 * dt));
-    dist = 9.4;
+    if (input.lookId === null) {
+      camYaw = angLerp(camYaw, c.yaw + Math.PI, 1 - Math.exp(-(fp ? 5 : 2.4) * dt));
+      camPitch = lerp(camPitch, fp ? 0.05 : (far ? 0.32 : 0.24), 1 - Math.exp(-3 * dt));
+    }
+    if (fp) {
+      var fx = Math.sin(c.yaw), fz = Math.cos(c.yaw);
+      var hx = c.x + fx * 0.3, hy = 1.38, hz = c.z + fz * 0.3;
+      var kk = 1 - Math.exp(-22 * dt);
+      camera.position.x = lerp(camera.position.x, hx, kk);
+      camera.position.y = lerp(camera.position.y, hy, kk);
+      camera.position.z = lerp(camera.position.z, hz, kk);
+      var cp1 = Math.cos(camPitch);
+      lx = hx - Math.sin(camYaw) * cp1 * 10;
+      ly = hy - Math.sin(camPitch) * 10;
+      lz = hz - Math.cos(camYaw) * cp1 * 10;
+      direct = true;
+    }
   } else {
     target.set(player.pos.x, player.pos.y + 1.45, player.pos.z);
-    dist = input.aiming ? 3.7 : 6.4;
+    if (fp) {
+      var eyeY = player.pos.y + 1.62;
+      var kk2 = 1 - Math.exp(-26 * dt);
+      camera.position.x = lerp(camera.position.x, target.x, kk2);
+      camera.position.y = lerp(camera.position.y, eyeY, kk2);
+      camera.position.z = lerp(camera.position.z, target.z, kk2);
+      var cp2 = Math.cos(camPitch);
+      lx = camera.position.x - Math.sin(camYaw) * cp2 * 10;
+      ly = eyeY - Math.sin(camPitch) * 10;
+      lz = camera.position.z - Math.cos(camYaw) * cp2 * 10;
+      direct = true;
+    }
   }
-  var cp = Math.cos(camPitch);
-  var px = target.x + Math.sin(camYaw) * cp * dist;
-  var pz = target.z + Math.cos(camYaw) * cp * dist;
-  var py = target.y + Math.sin(camPitch) * dist + 0.5;
-  if (py < 0.6) py = 0.6;
-  var k = 1 - Math.exp(-14 * dt);
-  camera.position.x = lerp(camera.position.x, px, k);
-  camera.position.y = lerp(camera.position.y, py, k);
-  camera.position.z = lerp(camera.position.z, pz, k);
-  camera.lookAt(target.x, target.y + 0.25, target.z);
+  playerObj.group.visible = !fp && !player.inCar;
+  if (!direct) {
+    var dist = player.inCar ? (far ? 13.8 : 9.4) : (far ? 11.8 : (input.aiming ? 3.7 : 6.6));
+    var cp = Math.cos(camPitch);
+    var px = target.x + Math.sin(camYaw) * cp * dist;
+    var pz = target.z + Math.cos(camYaw) * cp * dist;
+    var py = target.y + Math.sin(camPitch) * dist + 0.5;
+    if (py < 0.6) py = 0.6;
+    var k = 1 - Math.exp(-14 * dt);
+    camera.position.x = lerp(camera.position.x, px, k);
+    camera.position.y = lerp(camera.position.y, py, k);
+    camera.position.z = lerp(camera.position.z, pz, k);
+    /* 第三人称越肩：镜头看向角色右上方，角色落在画面偏左下，准星不再压在主角头上 */
+    var ox = 0, oz = 0, oy = 0.25;
+    if (!player.inCar) {
+      var sh = input.aiming ? 0.9 : 2.0;
+      ox = Math.cos(camYaw) * sh; oz = -Math.sin(camYaw) * sh;
+      oy = input.aiming ? 0.5 : 1.35;
+    }
+    camera.lookAt(target.x + ox, target.y + oy, target.z + oz);
+  } else {
+    camera.lookAt(lx, ly, lz);
+  }
   sun.position.set(target.x + 42, 70, target.z + 30);
   sun.target.position.set(target.x, 0, target.z);
   if (shakeT > 0) {
@@ -2497,7 +2537,7 @@ function updateCamera(dt, menuMode) {
     camera.position.x += rand(-1, 1) * shakeT * 0.6;
     camera.position.y += rand(-1, 1) * shakeT * 0.6;
   }
-  var wantFov = input.aiming ? 48 : 62;
+  var wantFov = (fp && !input.aiming) ? 72 : (input.aiming ? 48 : 62);
   if (Math.abs(camera.fov - wantFov) > 0.05) {
     camera.fov = lerp(camera.fov, wantFov, 1 - Math.exp(-10 * dt));
     camera.updateProjectionMatrix();
@@ -2704,6 +2744,8 @@ function requestLock() {
 }
 function resetInputs() {
   input.keys = {};
+  input.lookId = null;
+  input.drive.fwd = false; input.drive.back = false; input.drive.left = false; input.drive.right = false;
   input.joy.x = 0; input.joy.y = 0;
   input.firing = false; input.fireEdge = false;
   input.aimMouse = false; input.aimTouch = false; input.sprintTouch = false;
@@ -2763,6 +2805,60 @@ $('btn-mute').textContent = '🔊';
 $('btn-radio').classList.remove('off');
 ui['btn-mute'].addEventListener('click', function () { initAudio(); toggleMute(); });
 ui['btn-radio'].addEventListener('click', function () { initAudio(); toggleRadio(); });
+
+/* ---------------- 全屏模式 ---------------- */
+var fsPseudo = false, fsChanging = false;
+function fsEl() { return document.fullscreenElement || document.webkitFullscreenElement || document.msFullscreenElement || null; }
+function fsIsOn() { return !!fsEl() || fsPseudo; }
+function updateFsUi() {
+  var on = fsIsOn();
+  if (ui['btn-fullscreen']) ui['btn-fullscreen'].textContent = on ? '⛗' : '⛶';
+  var pb = $('fs-pause-btn'); if (pb) pb.textContent = on ? '退出全屏' : '全屏游玩';
+}
+function enterPseudoFs(msg) {
+  fsPseudo = true; document.body.classList.add('pseudo-fs'); updateFsUi();
+  toast(msg || '已进入沉浸模式（浏览器不支持网页全屏，添加到主屏幕可全屏玩）', 2800);
+}
+function exitPseudoFs() { fsPseudo = false; document.body.classList.remove('pseudo-fs'); updateFsUi(); toast('已退出沉浸模式', 1200); }
+function lockLandscape() {
+  if (!isTouch()) return;
+  try { if (screen.orientation && screen.orientation.lock) { var lp = screen.orientation.lock('landscape'); if (lp && lp.catch) lp.catch(function () {}); } } catch (e) {}
+}
+function toggleFullscreen() {
+  try {
+    if (fsEl()) {
+      var ex = document.exitFullscreen || document.webkitExitFullscreen || document.msExitFullscreen;
+      if (ex) { var r0 = ex.call(document); if (r0 && r0.catch) r0.catch(function () {}); }
+      return;
+    }
+    if (fsPseudo) { exitPseudoFs(); return; }
+    var el = document.documentElement;
+    var req = el.requestFullscreen || el.webkitRequestFullscreen || el.msRequestFullscreen;
+    if (req) {
+      fsChanging = true;
+      var p = req.call(el, { navigationUI: 'hide' });
+      var afterFs = function () {
+        lockLandscape(); setTimeout(onResize, 120); updateFsUi();
+        setTimeout(function () { fsChanging = false; }, 500);
+        if (state === 'playing' && !isTouch()) toast('已进入全屏，点一下画面继续锁定视角', 2200);
+      };
+      if (p && p.then) p.then(afterFs).catch(function () { fsPseudo = false; document.body.classList.remove('pseudo-fs'); fsChanging = false; enterPseudoFs('这个浏览器不让网页全屏，已改为沉浸模式'); });
+      else afterFs();
+    } else {
+      enterPseudoFs();
+    }
+  } catch (e) { fsChanging = false; enterPseudoFs('这个浏览器不让网页全屏，已改为沉浸模式'); }
+}
+function onFsChange() {
+  updateFsUi(); lockLandscape(); setTimeout(onResize, 120);
+  setTimeout(function () { fsChanging = false; }, 350);
+}
+document.addEventListener('fullscreenchange', onFsChange);
+document.addEventListener('webkitfullscreenchange', onFsChange);
+document.addEventListener('MSFullscreenChange', onFsChange);
+if (ui['btn-fullscreen']) ui['btn-fullscreen'].addEventListener('click', function () { initAudio(); toggleFullscreen(); });
+var fspb = $('fs-pause-btn'); if (fspb) fspb.addEventListener('click', function () { initAudio(); toggleFullscreen(); });
+var fsExit = $('fs-exit'); if (fsExit) fsExit.addEventListener('click', function () { toggleFullscreen(); });
 $('skip-btn').addEventListener('click', function () { if (state === 'paused') { skipMission(); $('pause').classList.remove('show'); state = 'playing'; requestLock(); syncBody(); } });
 $('restart-btn').addEventListener('click', function () { location.reload(); });
 $('respawn-btn').addEventListener('click', function () { initAudio(); respawn(); });
@@ -2774,7 +2870,7 @@ document.querySelectorAll('.qbtn').forEach(function (b) {
 function requestLockSafe() { requestLock(); }
 document.addEventListener('pointerlockchange', function () {
   var locked = document.pointerLockElement === canvas;
-  if (!locked && state === 'playing' && !IS_TOUCH) pauseGame();
+  if (!locked && state === 'playing' && !IS_TOUCH && !fsChanging) pauseGame();
 });
 document.addEventListener('visibilitychange', function () {
   if (document.hidden && state === 'playing') pauseGame();
@@ -2786,6 +2882,8 @@ window.addEventListener('keydown', function (e) {
   if (k === 'arrowup' || k === 'arrowdown' || k === 'arrowleft' || k === 'arrowright' || k === ' ') e.preventDefault();
   if (e.repeat) { return; }
   input.keys[k] = true;
+  if (k === 't') { toggleFullscreen(); return; }
+  if (k === 'v') { cycleView(); return; }
   if (state === 'playing') {
     if (k === ' ') { if (!player.inCar) input.jumpEdge = true; }
     else if (k === 'r') { if (!player.inCar) startReload(); else { /* noop */ } }
@@ -2841,26 +2939,45 @@ window.addEventListener('wheel', function (e) {
 }, { passive: true });
 
 /* ---------------- 触控：视角 / 摇杆 / 按钮 ---------------- */
-canvas.addEventListener('pointerdown', function (e) {
+/* 视角手势挂在 window 上：屏幕任意空白处按住滑动都算，不怕被 HUD 层挡住 */
+window.addEventListener('pointerdown', function (e) {
   if (state !== 'playing') return;
   if (e.pointerType === 'mouse') return;
+  var tg = e.target;
+  if (tg && tg.closest && tg.closest('button, .overlay, #weapon-bar, #top-actions')) return;
   if (input.lookId !== null) return;
   input.lookId = e.pointerId;
   input.lookX = e.clientX; input.lookY = e.clientY;
-  try { canvas.setPointerCapture(e.pointerId); } catch (err) {}
 }, { passive: true });
-canvas.addEventListener('pointermove', function (e) {
-  if (e.pointerId === input.lookId && state === 'playing') {
-    var dx = e.clientX - input.lookX, dy = e.clientY - input.lookY;
-    input.lookX = e.clientX; input.lookY = e.clientY;
-    var sens = input.aiming ? 0.0028 : 0.0044;
-    camYaw -= dx * sens;
-    camPitch = clamp(camPitch + dy * sens * 0.78, -0.25, 0.85);
-  }
+window.addEventListener('pointermove', function (e) {
+  if (e.pointerId !== input.lookId || state !== 'playing') return;
+  var dx = e.clientX - input.lookX, dy = e.clientY - input.lookY;
+  input.lookX = e.clientX; input.lookY = e.clientY;
+  var sens = input.aiming ? 0.0032 : 0.0052;
+  camYaw -= dx * sens;
+  camPitch = clamp(camPitch + dy * sens * 0.8, -0.5, 0.85);
 }, { passive: true });
 function endLook(e) { if (e.pointerId === input.lookId) input.lookId = null; }
-canvas.addEventListener('pointerup', endLook);
-canvas.addEventListener('pointercancel', endLook);
+window.addEventListener('pointerup', endLook);
+window.addEventListener('pointercancel', endLook);
+window.addEventListener('blur', function () { input.lookId = null; });
+document.addEventListener('touchmove', function (e) {
+  if (state === 'playing' && e.cancelable) e.preventDefault();
+}, { passive: false });
+
+/* ---------------- 视角切换：标准 / 远景 / 第一人称 ---------------- */
+var viewMode = 0;
+var VIEW_NAMES = ['标准视角', '远景视角', '第一人称'];
+function updateViewBtn() {
+  if (ui['btn-view']) ui['btn-view'].textContent = ['标准', '远景', '第一人称'][viewMode];
+}
+function cycleView() {
+  viewMode = (viewMode + 1) % 3;
+  camPitch = viewMode === 2 ? 0.05 : (viewMode === 1 ? 0.3 : 0.24);
+  updateViewBtn();
+  if (state === 'playing') toast('视角：' + VIEW_NAMES[viewMode], 1200);
+}
+updateViewBtn();
 
 var joyEl = $('joystick'), joyKnob = $('joystick-knob');
 var joyRect = null;
@@ -2930,6 +3047,17 @@ bindHold($('btn-sprint'), function () { input.sprintTouch = true; }, function ()
 bindTap($('btn-reload'), function () { if (state === 'playing') startReload(); });
 bindTap($('btn-switch'), function () { if (state === 'playing') cycleWeapon(); });
 bindTap($('btn-enter'), function () { if (state === 'playing') toggleEnterCar(); });
+bindTap($('btn-view'), function () { cycleView(); });
+function bindDriveBtn(id, key) {
+  var el = $(id);
+  if (!el) return;
+  bindHold(el, function () { if (state === 'playing') input.drive[key] = true; }, function () { input.drive[key] = false; });
+  el.addEventListener('pointerdown', function (e) { try { el.setPointerCapture(e.pointerId); } catch (err) {} }, { passive: true });
+}
+bindDriveBtn('drv-fwd', 'fwd');
+bindDriveBtn('drv-left', 'left');
+bindDriveBtn('drv-back', 'back');
+bindDriveBtn('drv-right', 'right');
 bindHold($('btn-jump'), function () {
   if (state !== 'playing') return;
   if (player.inCar) input.handbrake = true;
@@ -2955,6 +3083,9 @@ function updateInputState() {
   var k = input.keys;
   var kx = ((k['d'] || k['arrowright']) ? 1 : 0) - ((k['a'] || k['arrowleft']) ? 1 : 0);
   var ky = ((k['w'] || k['arrowup']) ? 1 : 0) - ((k['s'] || k['arrowdown']) ? 1 : 0);
+  var drv = input.drive;
+  kx += (drv.right ? 1 : 0) - (drv.left ? 1 : 0);
+  ky += (drv.fwd ? 1 : 0) - (drv.back ? 1 : 0);
   var mx = clamp(kx + input.joy.x, -1, 1);
   var my = clamp(ky + input.joy.y, -1, 1);
   if (Math.hypot(mx, my) < 0.08) { mx = 0; my = 0; }
