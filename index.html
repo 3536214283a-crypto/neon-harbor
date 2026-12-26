@@ -57,26 +57,36 @@
       <div id="prompt"></div>
       <div id="toast"></div>
       <div id="hints">
-        <span class="hint-kb">WASD 移动 · Shift 奔跑 · 空格 跳跃/手刹 · 左键 射击 · 右键 瞄准 · 1-6/滚轮 切枪 · R 换弹 · F/E 上下车 · M 静音 · B 电台 · Esc 暂停</span>
-        <span class="hint-touch">左摇杆移动/驾驶 · 右侧滑动转视角 · 右下按键：开火/瞄准/跳/换弹/上下车/切枪</span>
+        <span class="hint-kb">WASD 移动 · Shift 奔跑 · 空格 跳跃/手刹 · 左键 射击 · 右键 瞄准 · 1-6/滚轮 切枪 · R 换弹 · F/E 上下车 · M 静音 · B 电台 · V 视角 · T 全屏 · Esc 暂停</span>
+        <span class="hint-touch">步行：左摇杆移动 · 屏幕任意处滑动转视角 · 右下按键开火/瞄准/跳/换弹/上下车/切枪/视角 · 驾车：左下前后左右方向键 · 视角键可切第一人称/远景</span>
       </div>
     </div>
 
     <div id="top-actions">
+      <button id="btn-fullscreen" title="全屏 / 退出全屏 (T)">⛶</button>
       <button id="btn-mute" title="静音 / 取消静音">🔊</button>
       <button id="btn-radio" title="电台音乐">📻</button>
       <button id="btn-pause" title="暂停">⏸</button>
     </div>
 
+    <button id="fs-exit" title="退出沉浸模式">⛗</button>
+
     <div id="weapon-bar"></div>
 
     <div id="touch-ui">
+      <div id="drive-pad">
+        <button class="dbtn" id="drv-fwd"><b>▲</b><i>前进</i></button>
+        <button class="dbtn" id="drv-left"><b>◀</b><i>左转</i></button>
+        <button class="dbtn" id="drv-back"><b>▼</b><i>后退</i></button>
+        <button class="dbtn" id="drv-right"><b>▶</b><i>右转</i></button>
+      </div>
       <div id="joystick">
         <div id="joystick-ring"></div>
         <div id="joystick-knob"></div>
         <span>移动 / 驾驶</span>
       </div>
       <div id="touch-buttons">
+        <button class="tbtn" id="btn-view">视角</button>
         <button class="tbtn" id="btn-switch">换枪</button>
         <button class="tbtn" id="btn-sprint">冲刺</button>
         <button class="tbtn" id="btn-enter">上车</button>
@@ -127,6 +137,7 @@
         <div class="logo-sub">PAUSED</div>
         <h2 class="pause-title">已暂停</h2>
         <button id="resume-btn" class="btn primary">继续游戏</button>
+        <button id="fs-pause-btn" class="btn">全屏游玩</button>
         <div class="quality-label">画质预设（即时生效）</div>
         <div class="quality-row" id="quality-pause">
           <button class="qbtn" data-q="ultra">极致</button>
