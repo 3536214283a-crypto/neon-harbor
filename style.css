@@ -484,3 +484,8 @@ body.edit-layout #btn-fire.nh-drag, #btn-fire.nh-custom-pos {
 body.edit-layout .nh-drag.dbtn, .dbtn.nh-custom-pos {
   width: calc(0.2757 * clamp(168px, 34vmin, 300px)); height: calc(0.2757 * clamp(168px, 34vmin, 300px));
 }
+
+/* ===== v6：地图按钮也可自定义 ===== */
+body.edit-layout.edit-map #edit-bar { top: auto; bottom: calc(10px + var(--safe-b)); }
+body.edit-layout.edit-map #map-overlay { display: flex !important; }
+#map-tools button.nh-custom-pos { z-index: 21; }
