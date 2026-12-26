@@ -1,4 +1,4 @@
-const CACHE = 'neon-harbor-v5';
+const CACHE = 'neon-harbor-v6';
 const ASSETS = ['./', './index.html', './style.css', './dist/three.min.js', './dist/game.js', './manifest.json', './icon.svg'];
 self.addEventListener('install', (e) => {
   e.waitUntil(caches.open(CACHE).then((c) => c.addAll(ASSETS)).then(() => self.skipWaiting()));
