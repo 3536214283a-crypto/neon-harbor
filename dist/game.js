@@ -2519,8 +2519,8 @@ function updateCamera(dt, menuMode) {
        这样准星落在角色前方的空处，角色在画面左侧，不会挡住瞄准点 */
     var sh = 0, oy = 0.25;
     if (!player.inCar) {
-      sh = input.aiming ? 0.8 : 1.5;
-      oy = input.aiming ? 0.25 : 0.6;
+      sh = input.aiming ? 1.15 : 1.5;
+      oy = input.aiming ? 0.55 : 0.6;
     }
     var rx = Math.cos(camYaw), rz = -Math.sin(camYaw);
     var px = target.x + Math.sin(camYaw) * cp * dist + rx * sh;
