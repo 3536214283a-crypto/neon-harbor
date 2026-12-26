@@ -2515,18 +2515,24 @@ function updateCamera(dt, menuMode) {
     var pz = target.z + Math.cos(camYaw) * cp * dist;
     var py = target.y + Math.sin(camPitch) * dist + 0.5;
     if (py < 0.6) py = 0.6;
+    /* 第三人称越肩：把镜头本身横移到角色右肩外侧，再沿准星方向往前看，
+       这样准星落在角色前方的空处，角色在画面左侧，不会挡住瞄准点 */
+    var sh = 0, oy = 0.25;
+    if (!player.inCar) {
+      sh = input.aiming ? 0.8 : 1.5;
+      oy = input.aiming ? 0.25 : 0.6;
+    }
+    var rx = Math.cos(camYaw), rz = -Math.sin(camYaw);
+    var px = target.x + Math.sin(camYaw) * cp * dist + rx * sh;
+    var pz = target.z + Math.cos(camYaw) * cp * dist + rz * sh;
+    var py = target.y + oy + Math.sin(camPitch) * dist * 0.6;
+    if (py < 0.75) py = 0.75;
     var k = 1 - Math.exp(-14 * dt);
     camera.position.x = lerp(camera.position.x, px, k);
     camera.position.y = lerp(camera.position.y, py, k);
     camera.position.z = lerp(camera.position.z, pz, k);
-    /* 第三人称越肩：镜头看向角色右上方，角色落在画面偏左下，准星不再压在主角头上 */
-    var ox = 0, oz = 0, oy = 0.25;
-    if (!player.inCar) {
-      var sh = input.aiming ? 0.9 : 2.0;
-      ox = Math.cos(camYaw) * sh; oz = -Math.sin(camYaw) * sh;
-      oy = input.aiming ? 0.5 : 1.35;
-    }
-    camera.lookAt(target.x + ox, target.y + oy, target.z + oz);
+    var fwx = -Math.sin(camYaw) * cp, fwy = -Math.sin(camPitch), fwz = -Math.cos(camYaw) * cp;
+    camera.lookAt(px + fwx * 30, py + fwy * 30, pz + fwz * 30);
   } else {
     camera.lookAt(lx, ly, lz);
   }
@@ -2814,6 +2820,7 @@ function updateFsUi() {
   var on = fsIsOn();
   if (ui['btn-fullscreen']) ui['btn-fullscreen'].textContent = on ? '⛗' : '⛶';
   var pb = $('fs-pause-btn'); if (pb) pb.textContent = on ? '退出全屏' : '全屏游玩';
+  var mb = $('btn-fs-menu'); if (mb) mb.textContent = on ? '⛗ 退出全屏' : '⛶ 全屏模式（推荐）';
 }
 function enterPseudoFs(msg) {
   fsPseudo = true; document.body.classList.add('pseudo-fs'); updateFsUi();
@@ -2858,6 +2865,7 @@ document.addEventListener('webkitfullscreenchange', onFsChange);
 document.addEventListener('MSFullscreenChange', onFsChange);
 if (ui['btn-fullscreen']) ui['btn-fullscreen'].addEventListener('click', function () { initAudio(); toggleFullscreen(); });
 var fspb = $('fs-pause-btn'); if (fspb) fspb.addEventListener('click', function () { initAudio(); toggleFullscreen(); });
+var fsm = $('btn-fs-menu'); if (fsm) fsm.addEventListener('click', function () { initAudio(); toggleFullscreen(); });
 var fsExit = $('fs-exit'); if (fsExit) fsExit.addEventListener('click', function () { toggleFullscreen(); });
 $('skip-btn').addEventListener('click', function () { if (state === 'paused') { skipMission(); $('pause').classList.remove('show'); state = 'playing'; requestLock(); syncBody(); } });
 $('restart-btn').addEventListener('click', function () { location.reload(); });
