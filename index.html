@@ -31,6 +31,7 @@
         <canvas id="minimap" width="220" height="220"></canvas>
         <div id="minimap-info"><span id="area">霓虹广场</span><span id="clock">22:00</span></div>
         <div id="fps"></div>
+        <button id="mm-expand" title="展开全屏地图（可拖动）">⛶ 全屏地图</button>
       </div>
 
       <div id="mission-box">
@@ -52,13 +53,18 @@
         <div class="track car"><div id="car-health-fill"></div></div>
       </div>
 
+      <div id="car-target">
+        <div id="car-target-head"><span id="car-target-name">车辆</span><span id="car-target-num">100%</span></div>
+        <div class="track car-target-track"><div id="car-target-fill"></div></div>
+      </div>
+
       <div id="crosshair"><i class="ch t"></i><i class="ch b"></i><i class="ch l"></i><i class="ch r"></i><i class="ch dot"></i></div>
       <div id="hitmarker"></div>
       <div id="prompt"></div>
       <div id="toast"></div>
       <div id="hints">
-        <span class="hint-kb">WASD 移动 · Shift 奔跑 · 空格 跳跃/手刹 · 左键 射击 · 右键 瞄准 · 1-6/滚轮 切枪 · R 换弹 · F/E 上下车 · M 静音 · B 电台 · V 视角 · T 全屏 · Esc 暂停</span>
-        <span class="hint-touch">步行：左摇杆移动 · 屏幕任意处滑动转视角 · 右下按键开火/瞄准/跳/换弹/上下车/切枪/视角 · 驾车：左下前后左右方向键 · 视角键可切第一人称/远景</span>
+        <span class="hint-kb">WASD 移动 · Shift 奔跑 · 空格 跳跃/手刹 · 左键 射击 · 右键 瞄准 · 1-6/滚轮 切枪 · R 换弹 · F/E 上下车 · M 静音 · B 电台 · V 视角 · T 全屏 · G 地图 · Esc 暂停</span>
+        <span class="hint-touch">步行：左摇杆移动 · 屏幕任意处滑动转视角 · 右下按键开火/瞄准/跳/换弹/上下车/切枪/视角 · 驾车：左下前后左右方向键 · 点右上角小地图展开可拖动全屏地图 · 暂停菜单可自定义按钮</span>
       </div>
     </div>
 
@@ -97,6 +103,26 @@
       </div>
     </div>
 
+    <div id="edit-bar">
+      <span>🎛 拖动任意按钮到喜欢的位置 · 松手自动保存</span>
+      <button id="edit-reset">重置默认</button>
+      <button id="edit-done">完成</button>
+    </div>
+
+    <div id="map-overlay">
+      <div id="map-top">
+        <div id="map-title">🗺 霓虹港全图 <span id="map-area"></span></div>
+        <div id="map-tools">
+          <button id="map-zoom-out" title="缩小">−</button>
+          <button id="map-zoom-in" title="放大">＋</button>
+          <button id="map-player" title="定位到玩家">◎ 回到玩家</button>
+          <button id="map-close" title="关闭地图">✕ 关闭</button>
+        </div>
+      </div>
+      <canvas id="bigmap"></canvas>
+      <div id="map-hint">按住拖动平移 · 双指捏合 / 滚轮缩放 · 点「回到玩家」定位</div>
+    </div>
+
     <div id="menu" class="overlay show">
       <div class="menu-inner">
         <div class="logo-sub">OPEN WORLD · ACTION · 2049</div>
@@ -104,7 +130,7 @@
         <div class="logo-cn">霓 虹 港</div>
         <p class="tagline">一座下着雨的赛博都市，一场从霓虹广场开始的亡命之旅。</p>
         <div class="feature-row">
-          <span>🌃 7×7 开放街区</span><span>🚗 可驾驶跑车</span><span>🔫 六种武器</span><span>⭐ 通缉系统</span><span>🎯 5 个任务</span><span>🌊 动态霓虹水面</span><span>📱 手机触控</span><span>📟 平板横屏</span>
+          <span>🌃 7×7 开放街区</span><span>🚗 可驾驶跑车</span><span>🔫 六种武器</span><span>⭐ 通缉系统</span><span>🎯 5 个任务</span><span>🌊 动态霓虹水面</span><span>📱 手机触控</span><span>📟 平板横屏</span><span>🎛 按钮自定义</span><span>🗺 全屏地图</span>
         </div>
         <button id="start-btn" class="btn primary">开始游戏</button>
         <button id="btn-fs-menu" class="btn">⛶ 全屏模式（推荐）</button>
@@ -130,8 +156,11 @@
           <div class="tc"><b>视角键</b> 标准 → 远景 → 第一人称循环</div>
           <div class="tc"><b>顶部 ⛶ / 菜单「全屏模式」</b> 全屏游玩</div>
           <div class="tc"><b>上车后</b> 左下前后左右方向键驾驶（摇杆隐藏）</div>
+          <div class="tc"><b>地图</b> 点右上角小地图 / ⛶ 全屏地图 展开，可拖动、捏合缩放</div>
+          <div class="tc"><b>自定义按钮</b> 暂停菜单 →「🎛 自定义按钮」，所有按钮随意拖</div>
+          <div class="kb"><b>G</b> 全屏地图（拖动平移 / 滚轮缩放）</div>
         </div>
-        <div class="footnote">手机与平板横屏游玩，支持全屏与离线。电脑端点击画面后锁定鼠标视角。<br>版本 v3 · 2026-12-26 · 含全屏、视角切换、驾车方向键、越肩瞄准修正</div>
+        <div class="footnote">手机与平板横屏游玩，支持全屏与离线。电脑端点击画面后锁定鼠标视角。<br>版本 v4 · 2026-12-26 · 含按钮自定义布局、全屏可拖动地图、全屏、视角切换、驾车方向键、越肩瞄准修正</div>
       </div>
     </div>
 
@@ -149,6 +178,7 @@
           <button class="qbtn" data-q="low">流畅</button>
         </div>
         <div class="pause-row">
+          <button id="custom-btn" class="btn ghost">🎛 自定义按钮</button>
           <button id="skip-btn" class="btn ghost">跳过当前任务</button>
           <button id="restart-btn" class="btn ghost">重新开始</button>
         </div>
@@ -165,6 +195,9 @@
           <div class="tc"><b>换弹 / 上下车 / 换枪</b> 右下按键</div>
           <div class="tc"><b>顶部切枪栏</b> 六种武器点选</div>
           <div class="tc"><b>顶部按钮</b> 静音 / 电台 / 暂停</div>
+          <div class="tc"><b>地图</b> 点小地图展开全屏地图，可拖动缩放</div>
+          <div class="tc"><b>自定义按钮</b> 点上方「🎛 自定义按钮」任意拖动</div>
+          <div class="kb"><b>G</b> 全屏地图（拖动 / 滚轮缩放）</div>
         </div>
       </div>
     </div>
