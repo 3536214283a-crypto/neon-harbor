@@ -1423,7 +1423,7 @@ var allDone = false, missionIndex = 0, missionGap = 0.8, curMission = null;
 var markerOn = false, markerPos = { x: 0, z: 0 }, markerGroup = null, markerMats = [];
 var rockets = [], explosions = [];
 var tracers = [], hitmarkerT = 0;
-var quality = 'high', autoQuality = true, lowFpsCount = 0, qualityApplied = false;
+var quality = 'high', autoQuality = true, lowFpsCount = 0, qualityApplied = false, resScale = 1;
 
 /* HUD 缓存 */
 var ui = {};
@@ -2671,16 +2671,16 @@ function drawMinimap() {
 /* ---------------- 质量预设 / 尺寸 ---------------- */
 var QUALITY = {
   ultra: { pr: 2, shadows: true, shadowSize: 2048, fog: 0.0015, rain: true },
-  high: { pr: 1.5, shadows: true, shadowSize: 1024, fog: 0.0020, rain: true },
-  medium: { pr: 1.15, shadows: false, shadowSize: 1024, fog: 0.0023, rain: true },
-  low: { pr: 0.85, shadows: false, shadowSize: 512, fog: 0.0030, rain: false }
+  high: { pr: 1.35, shadows: true, shadowSize: 1024, fog: 0.0020, rain: true },
+  medium: { pr: 1.0, shadows: false, shadowSize: 1024, fog: 0.0023, rain: true },
+  low: { pr: 0.75, shadows: false, shadowSize: 512, fog: 0.0030, rain: false }
 };
 function loadQuality() {
   try {
-    var q = localStorage.getItem('neonharbor_quality');
+    var q = localStorage.getItem('neonharbor_quality_v2');
     if (q && QUALITY[q]) return q;
   } catch (e) {}
-  return IS_TOUCH ? 'high' : 'ultra';
+  return IS_TOUCH ? 'medium' : 'ultra';
 }
 quality = loadQuality();
 function refreshShadowMaterials() {
@@ -2694,7 +2694,7 @@ function refreshShadowMaterials() {
 function applyQuality() {
   var q = QUALITY[quality] || QUALITY.high;
   var shadowChanged = qualityApplied && renderer.shadowMap.enabled !== q.shadows;
-  renderer.setPixelRatio(Math.min(q.pr, window.devicePixelRatio || 1));
+  renderer.setPixelRatio(Math.max(0.5, Math.min(q.pr * resScale, window.devicePixelRatio || 1)));
   renderer.shadowMap.enabled = q.shadows;
   if (shadowChanged) refreshShadowMaterials();
   sun.castShadow = q.shadows;
@@ -2707,7 +2707,7 @@ function applyQuality() {
   qualityApplied = true;
   renderer.toneMappingExposure = quality === 'low' ? 1.0 : 1.06;
   document.querySelectorAll('.qbtn').forEach(function (b) { b.classList.toggle('active', b.dataset.q === quality); });
-  try { localStorage.setItem('neonharbor_quality', quality); } catch (e) {}
+  try { localStorage.setItem('neonharbor_quality_v2', quality); } catch (e) {}
   onResize();
 }
 function onResize() {
@@ -3147,16 +3147,20 @@ function animate() {
     fpsFrames = 0; fpsAcc = nowMs;
     if (ui.fps) ui.fps.textContent = fv + ' FPS';
     if (state === 'playing' && autoQuality) {
-      if (fv < 24) {
+      if (fv < 25) {
         lowFpsCount++;
-        if (lowFpsCount >= 4) {
+        if (lowFpsCount >= 2) {
           lowFpsCount = 0;
           var qorder = ['ultra', 'high', 'medium', 'low'];
           var qi = qorder.indexOf(quality);
           if (qi >= 0 && qi < qorder.length - 1) {
             quality = qorder[qi + 1];
             applyQuality();
-            toast('帧率偏低，已自动切换画质为「' + ({ ultra: '极致', high: '高', medium: '中', low: '流畅' }[quality]) + '」', 2200);
+            toast('帧率偏低，已自动切换画质为「' + ({ ultra: '极致', high: '高', medium: '中', low: '流畅' }[quality]) + '」', 2000);
+          } else if (resScale > 0.62) {
+            resScale = Math.max(0.62, resScale - 0.12);
+            applyQuality();
+            toast('帧率仍偏低，已降低渲染分辨率', 1800);
           }
         }
       } else if (fv >= 28) lowFpsCount = 0;
